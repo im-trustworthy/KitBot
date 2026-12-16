@@ -38,7 +38,27 @@ uv run kitbot check        # print the effective config and platform status, nev
 uv run kitbot run --only telegram,discord
 ```
 
-For the five-minute Telegram setup, follow the Quickstart in `README.md`.
+## Setting Kit up for someone
+
+When a person asks you to set Kit up, follow `docs/setup.md` and the guide for their chat app
+in `docs/platforms/`. Each step there is labeled *(Terminal)* (you run it) or with the place a
+person must act (*(Browser)*, *(Telegram app)*, *(Edit .env)*...), and most end with
+**You should see**, so you can confirm each step before the next.
+
+- Run the terminal steps yourself; hand the person the other steps one at a time and wait.
+- Let the person paste secrets into `.env`. If they paste one into the chat, write it to `.env`
+  and never repeat it. Never print `.env` or commit it; `uv run kitbot check` shows what is set
+  without showing values.
+- Prove the xAI key first: `printf 'say hi\nexit\n' | uv run kitbot console --direct`.
+- Run `uv run kitbot` in the background and read its log. After the person says `kit hello` in
+  their group, the log prints `ignoring chat not on the allowlist: <id>`; put that ID in
+  `KITBOT_ALLOWED_CHATS` in `.env` and restart Kit.
+- Never set `KITBOT_ALLOWED_CHATS=*` or raise the spend cap unless the person asks.
+
+The shortest path, on Telegram: `uv sync`, `cp .env.example .env`, the person adds
+`XAI_API_KEY` and a `TELEGRAM_BOT_TOKEN` from @BotFather (with `/setprivacy` set to Disable),
+run `uv run kitbot`, the person adds the bot to a group and says `kit hello`, you add the
+logged ID to `KITBOT_ALLOWED_CHATS` and restart. Full steps: `docs/platforms/telegram.md`.
 
 ## Test and lint
 
@@ -75,7 +95,8 @@ src/kitbot/
   modules/             optional add-ons; music_links.py replies to song links with song.link
   personas/            built-in persona YAML files (default.yaml, examples/)
 tests/                 pytest suite; conftest.py has FakeProvider and message()
-docs/platforms/        one setup guide per platform
+docs/setup.md          setup hub: requirements, agent rules, hosting, common problems
+docs/platforms/        one step-by-step setup guide per chat app
 scripts/sweep.py       publish sweep run by the git hooks and CI
 ```
 
@@ -110,4 +131,5 @@ scripts/sweep.py       publish sweep run by the git hooks and CI
    and strip the mention markup from the text.
 3. Register its secrets in `PLATFORM_SECRETS` (`config.py`), build it in `adapters/__init__.py`,
    and add it to `defaults.yaml` and `config.example.yaml`.
-4. Add tests and a `docs/platforms/<platform>.md` guide, and link it from the README table.
+4. Add tests and a `docs/platforms/<platform>.md` guide in the same step-by-step format as the
+   others, and link it from the tables in `README.md` and `docs/setup.md`.

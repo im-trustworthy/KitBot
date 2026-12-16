@@ -1,7 +1,8 @@
 # Render Blueprint: New > Blueprint in the Render dashboard, then pick this repository.
-# A web service is needed for GroupMe's callback URL; the health check is /healthz.
-# The free plan sleeps after 15 idle minutes, which drops Telegram, Discord and Slack
-# connections, so the starter plan is used here.
+# It runs Kit as a Docker web service, which gives GroupMe a public callback URL; the health
+# check is /healthz. The free plan sleeps after 15 idle minutes and misses messages, so the
+# starter plan is used. To serve other chat apps from the same service, add their tokens
+# (TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN, SLACK_BOT_TOKEN, SLACK_APP_TOKEN) under Environment.
 services:
   - type: web
     name: kitbot
@@ -16,14 +17,4 @@ services:
       - key: GROUPME_BOT_ID
         sync: false
       - key: GROUPME_CALLBACK_SECRET
-        sync: false
-      - key: GROUPME_ACCESS_TOKEN
-        sync: false
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: DISCORD_BOT_TOKEN
-        sync: false
-      - key: SLACK_BOT_TOKEN
-        sync: false
-      - key: SLACK_APP_TOKEN
         sync: false

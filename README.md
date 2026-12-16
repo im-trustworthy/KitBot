@@ -2,10 +2,22 @@
 
 **Give your group chat its own AI. One bot, any chat app, your persona, your keys.**
 
-Kit is a self-hosted AI bot you add to a group chat. Say its name or @mention it, and it answers
-in a persona you write. It can search the web and X, make images, and remember the last few
-exchanges. One process can serve Telegram, Discord, Slack and GroupMe at the same time. You bring
-your own API key; nothing runs on anyone else's server.
+## What Kit is
+
+- **An AI member for your group chat.** Kit is a bot you host yourself and add to a group. Say
+  its name (`kit, ...`), @mention it, or reply to it, and it answers in a personality you write
+  in a short YAML file.
+- **One bot, four chat apps.** One running copy serves Telegram, Discord, Slack and GroupMe at
+  the same time. Setup is pasting your keys into one file and running one command.
+- **More than chat.** It looks things up on the web and on X for current answers, makes images
+  on request (`kit image a lighthouse at dawn`), and remembers the last few exchanges so
+  follow-up questions work.
+- **Private and cheap by design.** Only messages that call Kit are sent to the AI; everything
+  else is ignored and nothing is logged. It works only in chats you approve, with a per-person
+  rate limit and a daily spending cap (default $2).
+- **Your keys, your rules.** It runs on your computer or a small server with your own xAI key,
+  or another AI provider. Swap in a new personality, and turn features on or off, such as
+  replying to shared song links with a page listing the song on every music service.
 
 ```
 Sam:  kit, settle this: is a hot dog a sandwich?
@@ -14,34 +26,28 @@ Alex: kit image a pigeon wearing a tiny crown
 Kit:  [image]
 ```
 
-## What it does
+## Set it up
 
-- **Answers when called.** Start a message with its name (`kit, ...`, `hey kit ...`), end with
-  it (`..., kit?`), @mention it, or reply to it. Everything else is ignored.
-- **Searches** the web and X when a question needs fresh facts (xAI), and lists its sources.
-- **Makes images:** `kit image a cat in a spacesuit`.
-- **Remembers** the last few exchanges in each chat, so follow-up questions work.
-  `kit forget` clears it.
-- **Runs anywhere:** Telegram, Discord and Slack need no public URL. GroupMe needs one.
-- **Personas are plain YAML.** Name, trigger words, voice, temperature, maximum reply length.
-- **Optional music links:** when someone shares a Spotify, Apple Music, YouTube Music, Deezer,
-  Tidal or SoundCloud link, Kit replies with a [song.link](https://song.link) page that has the
-  same song on every service.
+Pick your chat app. Each guide goes from nothing to a working bot, one step at a time, and says
+what to expect after each step. They're written so you can follow them yourself or hand them to
+an AI coding agent: open this repository in the agent and ask it to *"set up Kit on Telegram
+using docs/platforms/telegram.md"*. The agent runs the terminal steps and tells you when it's
+your turn to click something.
 
-## Privacy and cost guardrails
+| Chat app | Time | Public URL needed | Guide |
+| --- | --- | --- | --- |
+| Telegram | about 5 minutes | No | [docs/platforms/telegram.md](docs/platforms/telegram.md) |
+| Discord | about 10 minutes | No | [docs/platforms/discord.md](docs/platforms/discord.md) |
+| Slack | about 10 minutes | No | [docs/platforms/slack.md](docs/platforms/slack.md) |
+| GroupMe | about 15 minutes | Yes | [docs/platforms/groupme.md](docs/platforms/groupme.md) |
 
-- **Only messages that trigger the bot leave the chat.** Kit ignores every other message: it is
-  not sent to the model, stored, or logged. Some platforms (GroupMe, Telegram with privacy mode
-  off, Slack and Discord when reading channel messages) deliver every message to your bot
-  process; Kit drops the ones not meant for it.
-- **No message content in logs** unless you turn on `log_content` for debugging.
-- **Chat allowlist.** Kit only answers in chats you list, so a stranger can't add your bot to
-  their group and spend your API credits.
-- **Spend cap.** A per-user rate limit and a daily cost ceiling (default $2/day). When the cap is
-  hit, Kit says it's out of juice until midnight UTC.
-- **Keys stay in `.env`** on your machine or host.
+[docs/setup.md](docs/setup.md) covers what every guide shares: what you need, running several
+chat apps at once, keeping Kit running, and fixing common problems.
 
-## Quickstart: Telegram in five minutes
+**Instagram is not supported.** Meta's Instagram Messaging API only covers one-to-one
+conversations, not group chats.
+
+### Quickstart: Telegram in five minutes
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), an
 [xAI API key](https://console.x.ai), and a Telegram account.
@@ -84,23 +90,6 @@ Now try `kit, what's the weather in Lima?` or `kit image a lighthouse at dawn`.
 
 To try Kit without any chat app, run `uv run kitbot console`.
 
-## Other platforms
-
-Each guide covers creating the bot, the tokens to put in `.env`, and the platform's quirks.
-
-| Platform | Connection | Public URL needed | Guide |
-| --- | --- | --- | --- |
-| Telegram | Bot API, long polling | No | [docs/platforms/telegram.md](docs/platforms/telegram.md) |
-| Discord | Gateway | No | [docs/platforms/discord.md](docs/platforms/discord.md) |
-| Slack | Socket Mode | No | [docs/platforms/slack.md](docs/platforms/slack.md) |
-| GroupMe | Callback URL | Yes | [docs/platforms/groupme.md](docs/platforms/groupme.md) |
-
-Put the tokens for several platforms in `.env` and one `uv run kitbot` serves them all.
-`uv run kitbot check` shows which platforms will start, without printing any secret.
-
-**Instagram is not supported.** Meta's Instagram Messaging API only covers one-to-one
-conversations, not group chats.
-
 ## Talking to Kit
 
 | You say | Kit does |
@@ -115,6 +104,19 @@ conversations, not group chats.
 
 A plain mention of the word mid-sentence, as in "I bought a drum kit", doesn't trigger it.
 Set `trigger_anywhere: true` in a persona if you want it to.
+
+## Privacy and cost guardrails
+
+- **Only messages that trigger the bot leave the chat.** Kit ignores every other message: it is
+  not sent to the model, stored, or logged. Some platforms (GroupMe, Telegram with privacy mode
+  off, Slack and Discord when reading channel messages) deliver every message to your bot
+  process; Kit drops the ones not meant for it.
+- **No message content in logs** unless you turn on `log_content` for debugging.
+- **Chat allowlist.** Kit only answers in chats you list, so a stranger can't add your bot to
+  their group and spend your API credits.
+- **Spend cap.** A per-user rate limit and a daily cost ceiling (default $2/day). When the cap is
+  hit, Kit says it's out of juice until midnight UTC.
+- **Keys stay in `.env`** on your machine or host.
 
 ## Personas
 
@@ -163,19 +165,9 @@ for current rates. The spend total lives in memory, so it restarts at zero if Ki
 
 ## Hosting
 
-Telegram, Discord and Slack only need a machine that stays on: a home server, a Raspberry Pi,
-or any small VPS. GroupMe also needs a public HTTPS URL.
-
-**Docker:**
-
-```bash
-docker build -t kitbot .
-docker run --env-file .env -p 8080:8080 kitbot
-```
-
-**Render:** [render.yaml](render.yaml) is a Blueprint for a Docker web service with a health
-check at `/healthz`. In the Render dashboard, choose **New > Blueprint**, pick your fork, and
-fill in the environment variables it asks for.
+Kit answers only while it runs. Telegram, Discord and Slack need only a machine that stays on,
+such as a home server, a Raspberry Pi or a small VPS; GroupMe also needs a public HTTPS
+address. [Keep Kit running](docs/setup.md#keep-kit-running) covers Docker and Render.
 
 ## Development
 

@@ -1,0 +1,117 @@
+# Setting up Kit
+
+Start here, then follow the guide for your chat app. Each guide takes you from nothing to a bot
+answering in your group, one step at a time.
+
+| Chat app | Time | Public URL needed | Guide |
+| --- | --- | --- | --- |
+| Telegram | about 5 minutes | No | [platforms/telegram.md](platforms/telegram.md) |
+| Discord | about 10 minutes | No | [platforms/discord.md](platforms/discord.md) |
+| Slack | about 10 minutes | No | [platforms/slack.md](platforms/slack.md) |
+| GroupMe | about 15 minutes | Yes | [platforms/groupme.md](platforms/groupme.md) |
+
+Not sure? Start with Telegram: it's the quickest, and you can add the others later to the same
+running copy of Kit.
+
+## What you need
+
+- **A computer that stays on while Kit runs.** macOS or Linux; on Windows, use WSL.
+- **git** and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, which installs
+  the right Python for you. To install uv on macOS or Linux:
+
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+
+- **An xAI API key** from [console.x.ai](https://console.x.ai). The account needs credits.
+- **Permission to add a bot** to the group or server you want Kit in.
+
+## How the guides are written
+
+Every step says where it happens:
+
+- ***(Terminal)*** steps are commands to run in the Kit folder. An AI agent can run these.
+- ***(Browser)***, ***(Telegram app)***, ***(Slack)*** and the like are things a person clicks.
+- ***(Edit .env)*** means pasting a value into the `.env` file in the Kit folder.
+
+Most steps end with **You should see**, which tells you what success looks like before you
+move on. If you see something else, check the guide's **Troubleshooting** table, then
+[Common problems](#common-problems) below.
+
+## For AI agents helping someone set up Kit
+
+If you are an AI coding agent walking a person through a guide, follow these rules.
+
+1. **Run the *(Terminal)* steps yourself.** Give the person the other steps one at a time, in
+   plain words, and wait for them to say it's done before you continue.
+2. **Keep secrets out of the conversation.** Ask the person to paste API keys and tokens into
+   `.env` themselves; open the file for them if you can. If they paste a secret into the chat
+   anyway, write it into `.env` and don't repeat it, print it, or put it anywhere else.
+   `.env` is git-ignored; never commit it.
+3. **Never print `.env`.** To see what's set, run `uv run kitbot check`: it says whether each
+   key is set and which chat apps will start, without showing any value.
+4. **Prove the xAI key works before touching the chat app**, with
+   `printf 'say hi\nexit\n' | uv run kitbot console --direct`. A line starting with `Kit>`
+   that isn't an error means it works.
+5. **Run Kit in the background and read its log.** The log says when Kit has connected, and
+   when someone talks to it in a chat that isn't allowed yet it prints
+   `ignoring chat not on the allowlist: <id>`. Put that ID in `KITBOT_ALLOWED_CHATS` in `.env`
+   and restart Kit. You don't need the person to read the ID back to you.
+6. **Keep the guardrails.** Don't set `KITBOT_ALLOWED_CHATS=*` to skip the allowlist step,
+   and don't raise the spending cap unless the person asks.
+7. **Stop only the Kit process you started.** Two copies of Kit using the same bot token fight
+   over messages.
+
+## Running several chat apps at once
+
+Follow each guide's steps for creating the bot and filling in `.env`; you only need to do the
+shared steps (getting Kit and the xAI key) once. List every allowed chat in one
+comma-separated line:
+
+```
+KITBOT_ALLOWED_CHATS=telegram:-1001234567890,discord:<server id>
+```
+
+Then one `uv run kitbot` starts every chat app whose tokens are set. To start only some of
+them, run `uv run kitbot run --only telegram,discord`.
+
+## Keep Kit running
+
+Kit answers only while it runs. Pick one:
+
+- **Leave the terminal open.** Fine for trying Kit out. It stops when the computer sleeps.
+- **Docker on an always-on machine** (a home server, a Raspberry Pi, a small VPS). From the
+  Kit folder:
+
+  ```bash
+  docker build -t kitbot .
+  docker run -d --name kitbot --restart unless-stopped --env-file .env -p 8080:8080 kitbot
+  docker logs -f kitbot
+  ```
+
+  `-p 8080:8080` is only needed for GroupMe. If you made a `config.yaml`, add
+  `-v "$PWD/config.yaml:/app/config.yaml:ro"` to the `docker run` line.
+
+- **Render.** The [GroupMe guide](platforms/groupme.md#10-make-it-permanent-on-render-browser-optional)
+  walks through deploying the Blueprint in `render.yaml`. To run other chat apps on the same
+  service, add their tokens under the service's **Environment** tab.
+
+## Common problems
+
+These apply to every chat app. Each guide also has its own Troubleshooting table.
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| `error: set XAI_API_KEY in .env` | The key is missing. | Add `XAI_API_KEY` to `.env`, in the folder you run Kit from. |
+| `No chat platform tokens found in .env` | No chat app is set up yet. | Finish the guide's token steps, then run `uv run kitbot check`. |
+| `Kit> Something went wrong on my end`, with `HTTP 400: Incorrect API key provided` in the log | The xAI key is wrong. | Copy the key again from [console.x.ai](https://console.x.ai). |
+| `HTTP 401` or `HTTP 403` in the log | The key is revoked, blocked, or the account has no credits. | Check the key and billing at [console.x.ai](https://console.x.ai). |
+| An error naming the model, or `HTTP 404`, in the log | The model ID was retired. | Set `KITBOT_MODEL` in `.env` to a current ID from [xAI's docs](https://docs.x.ai). |
+| `HTTP 429` in the log | xAI is rate-limiting the key. | Wait a minute, or check the key's limits. |
+| Kit replies *I'm not switched on in this chat yet* | The chat isn't on the allowlist. | Add the ID it gives to `KITBOT_ALLOWED_CHATS` and restart Kit. |
+| It still says that after you added the ID | Kit wasn't restarted, or the ID has a typo or lost its prefix. | Run `uv run kitbot check` and compare the `allowlist:` line with the ID. |
+| Kit is silent and its log shows nothing | The message didn't call Kit, or never reached it. | Start the message with `kit`, then see the guide's Troubleshooting. |
+| *Easy there. Give me 40s before the next one.* | That person hit the rate limit (5 requests a minute). | Wait, or raise `KITBOT_USER_REQUESTS`. |
+| *I'm out of juice for today.* | The daily spending cap is used up. | Wait until 00:00 UTC, or raise `KITBOT_DAILY_SPEND_USD`. |
+| *I can't help with that one.* | The provider's content filter declined. | Ask something else. |
+| `config error: ...` | A setting in `config.yaml` or `.env` is invalid. | The message names the setting. |

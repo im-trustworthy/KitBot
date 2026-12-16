@@ -1,73 +1,200 @@
-# GroupMe
+# Set up Kit on GroupMe
 
-GroupMe calls your bot over HTTPS, so Kit needs a **public HTTPS URL**. Use a host such as
-Render (see `render.yaml`) or Fly.io, or a tunnel for local testing.
+| | |
+| --- | --- |
+| **Time** | about 15 minutes |
+| **You need** | git, uv, an xAI API key, a GroupMe account in the group, and a public HTTPS address for Kit (this guide uses a free tunnel to test, then Render to keep it running) |
+| **Public URL** | needed: GroupMe sends each message to Kit over HTTPS |
+| **Fills in** | `XAI_API_KEY`, `GROUPME_CALLBACK_SECRET`, `GROUPME_BOT_ID`, `KITBOT_ALLOWED_CHATS`, and optionally `GROUPME_ACCESS_TOKEN` in `.env` |
+| **Chat ID format** | `groupme:<group id>`, like `groupme:12345678` |
 
-GroupMe sends every message in the group to the callback URL; Kit ignores every message that
-doesn't call it. GroupMe bots can't be @mentioned, so use the trigger word: `kit, ...`.
+Each step says where it happens: *(Terminal)* steps are commands, the rest are done by a person.
+AI agents: read [For AI agents](../setup.md#for-ai-agents-helping-someone-set-up-kit) first.
 
-## 1. Choose a callback secret
+GroupMe bots can't be @mentioned, so people call Kit by name: `kit, ...`.
 
-GroupMe doesn't sign its callbacks, so Kit only accepts them on a secret path. Generate a long
-random value:
+## 1. Get Kit *(Terminal)*
+
+```bash
+git clone https://github.com/im-trustworthy/KitBot.git
+cd KitBot
+uv sync
+cp .env.example .env
+```
+
+**You should see:** `uv run kitbot --version` prints `kitbot` and a version number. If `uv`
+isn't found, install it first ([What you need](../setup.md#what-you-need)).
+
+## 2. Add your xAI API key *(Browser, then Edit .env)*
+
+1. Sign in at [console.x.ai](https://console.x.ai), open **API Keys**, create a key, and copy it.
+2. Paste it into `.env`:
+
+   ```
+   XAI_API_KEY=xai-...
+   ```
+
+3. *(Terminal)* Check that the key works:
+
+   ```bash
+   printf 'say hi\nexit\n' | uv run kitbot console --direct
+   ```
+
+**You should see** a line starting with `Kit>` and a short greeting. If it says
+`Kit> Something went wrong on my end`, the log line just above says why; see
+[Common problems](../setup.md#common-problems).
+
+## 3. Make a callback secret *(Terminal, then Edit .env)*
+
+GroupMe doesn't sign the messages it sends to bots, so Kit only accepts them at a secret
+address. Generate a random secret:
 
 ```bash
 python3 -c "import secrets; print(secrets.token_urlsafe(24))"
 ```
 
-Put it in `.env`:
+Put it in `.env`. You'll also paste it into GroupMe in step 5, as part of the callback URL.
 
 ```
-GROUPME_CALLBACK_SECRET=<the value>
+GROUPME_CALLBACK_SECRET=<the secret>
 ```
 
-Kit refuses to start GroupMe with a secret shorter than 16 characters.
+## 4. Open a tunnel to test from your computer *(Terminal)*
 
-## 2. Get a public URL
+A tunnel gives your computer a temporary public HTTPS address. This guide uses Cloudflare's
+free quick tunnel; any HTTPS tunnel works.
 
-- **Render:** deploy with the Blueprint in `render.yaml`. Your URL looks like
-  `https://kitbot-xxxx.onrender.com`.
-- **Local testing:** run `uv run kitbot`, then start a tunnel to port 8080, for example
-  `cloudflared tunnel --url http://localhost:8080`, and use the HTTPS URL it prints.
+1. Install `cloudflared`. On macOS: `brew install cloudflared`. Other systems: see
+   [Cloudflare's downloads](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
+2. Start the tunnel in its own terminal and leave it running:
 
-Check it with `curl https://<your-host>/healthz`, which should return `{"ok":true}`.
-
-## 3. Create the bot
-
-1. Sign in at [dev.groupme.com](https://dev.groupme.com), open **Bots**, and choose **Create
-   Bot**.
-2. Pick the group, a name (Kit), and set the **Callback URL** to:
-
-   ```
-   https://<your-host>/groupme/<GROUPME_CALLBACK_SECRET>
+   ```bash
+   cloudflared tunnel --url http://localhost:8080
    ```
 
-3. Copy the **Bot ID** into `.env`:
+**You should see** an address like `https://some-random-words.trycloudflare.com` in its output.
+AI agents: run the tunnel in the background and read the address from its output.
+
+Quick-tunnel addresses change every time the tunnel restarts. That's fine for testing; step 10
+moves Kit to a permanent address.
+
+## 5. Create the GroupMe bot *(Browser, then Edit .env)*
+
+1. Sign in at [dev.groupme.com](https://dev.groupme.com), open **Bots**, and choose
+   **Create Bot**.
+2. Pick the group, and name the bot `Kit`.
+3. Set **Callback URL** to your tunnel address, then `/groupme/`, then the secret from step 3:
+
+   ```
+   https://some-random-words.trycloudflare.com/groupme/<the secret>
+   ```
+
+4. Submit, then copy the **Bot ID** into `.env`:
 
    ```
    GROUPME_BOT_ID=<bot id>
    ```
 
-## 4. Allow the group
+## 6. Check the setup *(Terminal)*
 
-Say `kit hello` in the group. Kit replies with the group's ID, such as `groupme:12345678`. Add
-it to `.env` (or to the host's environment) and restart:
-
-```
-KITBOT_ALLOWED_CHATS=groupme:12345678
+```bash
+uv run kitbot check
 ```
 
-## Images
+**You should see** these lines among the output:
 
-Posting images to GroupMe needs your personal access token, because images must first be
-uploaded to GroupMe's image service. Copy it from the top of [dev.groupme.com](https://dev.groupme.com)
-(**Access Token**) and set `GROUPME_ACCESS_TOKEN` in `.env`. It is a personal credential:
-treat it like a password. Without it, Kit replies with a note instead of the image.
+```
+api key:   XAI_API_KEY is set
+groupme:   on
+```
+
+## 7. Start Kit *(Terminal)*
+
+```bash
+uv run kitbot
+```
+
+**You should see** `groupme: listening on 0.0.0.0:8080 (callback path /groupme/<secret>)`.
+Leave Kit running. AI agents: run it in the background and keep reading its output.
+
+Then check that GroupMe can reach Kit, using your tunnel address:
+
+```bash
+curl https://some-random-words.trycloudflare.com/healthz
+```
+
+**You should see** `{"ok":true}`.
+
+## 8. Allow the group *(GroupMe, then Edit .env)*
+
+1. Send `kit hello` in the group.
+2. Kit replies *I'm not switched on in this chat yet* with the group's ID, such as
+   `groupme:12345678`. The same ID appears in Kit's log:
+   `ignoring chat not on the allowlist: groupme:12345678`.
+3. Put the ID in `.env`:
+
+   ```
+   KITBOT_ALLOWED_CHATS=groupme:12345678
+   ```
+
+4. *(Terminal)* Restart Kit: press Ctrl+C, then run `uv run kitbot` again. Leave the tunnel
+   running, so its address doesn't change.
+
+**You should see** the ID on the `allowlist:` line of `uv run kitbot check`.
+
+## 9. Try it *(GroupMe)*
+
+- `kit, what's the weather in Lima?` gets an answer, with source links.
+- `kit image a lighthouse at dawn` gets a picture once you've done the optional image step
+  below; until then, Kit replies with a note.
+- `kit help` lists what Kit can do.
+
+### Let Kit post images *(Browser, then Edit .env, optional)*
+
+GroupMe only shows images uploaded to its own image service, which needs your personal access
+token. At the top of [dev.groupme.com](https://dev.groupme.com), choose **Access Token**, copy
+it, and add it to `.env`, then restart Kit. Treat it like a password: it acts as your account.
+
+```
+GROUPME_ACCESS_TOKEN=<your access token>
+```
+
+## 10. Make it permanent on Render *(Browser, optional)*
+
+The tunnel only works while your computer is on. To keep Kit running, deploy it to
+[Render](https://render.com) with the Blueprint in `render.yaml`. It uses Render's paid starter
+plan, because the free plan sleeps when idle and misses messages.
+
+1. Put your copy of Kit on GitHub, for example by forking the repository.
+2. In the [Render dashboard](https://dashboard.render.com), choose **New**, then **Blueprint**,
+   connect GitHub, and pick your repository.
+3. Fill in the values it asks for, the same ones as in your `.env`: `XAI_API_KEY`,
+   `KITBOT_ALLOWED_CHATS`, `GROUPME_BOT_ID` and `GROUPME_CALLBACK_SECRET`. Then deploy.
+4. When the deploy is live, Render shows the service's address, like
+   `https://kitbot-xxxx.onrender.com`. Check it with
+   `curl https://kitbot-xxxx.onrender.com/healthz`, which should print `{"ok":true}`.
+5. At [dev.groupme.com](https://dev.groupme.com), open **Bots**, edit your bot, and change the
+   **Callback URL** to `https://kitbot-xxxx.onrender.com/groupme/<the secret>`.
+6. Stop the copy of Kit and the tunnel on your computer.
+
+To post images, add `GROUPME_ACCESS_TOKEN` under the service's **Environment** tab. Kit's log
+is under the service's **Logs** tab.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `error: GROUPME_CALLBACK_SECRET must be at least 16 random characters` | Redo step 3. |
+| `groupme:   off` from `uv run kitbot check` | `GROUPME_BOT_ID` or `GROUPME_CALLBACK_SECRET` is empty. |
+| `groupme: rejected a callback with the wrong secret` in Kit's log | The secret in the bot's Callback URL doesn't match `GROUPME_CALLBACK_SECRET`. Fix the URL at dev.groupme.com. |
+| `kit hello` gets nothing and Kit's log shows nothing | GroupMe can't reach Kit. Check that the tunnel is running, that `curl <address>/healthz` works, and that the bot's Callback URL uses the current tunnel address. |
+| `groupme: post failed with HTTP 404` | `GROUPME_BOT_ID` is wrong, or the bot was deleted. |
+| Kit replies *posting images to GroupMe needs GROUPME_ACCESS_TOKEN* | Do the optional image step. |
 
 ## Several groups
 
 A GroupMe bot belongs to one group. For several groups, create one bot per group, all with the
-same callback URL, and map each group to its bot in `config.yaml`:
+same callback URL, and map each group to its bot in a `config.yaml` file in the Kit folder:
 
 ```yaml
 platforms:
@@ -77,8 +204,9 @@ platforms:
       "87654321": "<bot id for that group>"
 ```
 
-## Notes
+## What Kit sees on GroupMe
 
+- GroupMe sends Kit every message in the group. Kit acts only on messages that start with
+  `kit` or end with `, kit?`; the rest never reach the AI and aren't logged.
 - Kit splits replies longer than GroupMe's 1,000-character limit into several messages.
-- The server listens on port 8080, or on `PORT` if it's set (Render sets it).
-- The allowlist ID format is `groupme:<group id>`.
+- Kit listens on port 8080, or on `PORT` if it's set (Render sets it).

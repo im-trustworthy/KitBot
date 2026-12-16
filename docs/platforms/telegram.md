@@ -1,56 +1,149 @@
-# Telegram
+# Set up Kit on Telegram
 
-Kit connects to Telegram with long polling, so it needs no public URL. This is the quickest
-platform to set up.
+| | |
+| --- | --- |
+| **Time** | about 5 minutes |
+| **You need** | git, uv, an xAI API key, the Telegram app, a group you can add members to |
+| **Public URL** | not needed: Kit fetches messages from Telegram itself |
+| **Fills in** | `XAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `KITBOT_ALLOWED_CHATS` in `.env` |
+| **Chat ID format** | `telegram:<chat id>`; group IDs are negative, like `telegram:-1001234567890` |
 
-## 1. Create the bot
+Each step says where it happens: *(Terminal)* steps are commands, the rest are done by a person.
+AI agents: read [For AI agents](../setup.md#for-ai-agents-helping-someone-set-up-kit) first.
 
-1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`.
-2. Pick a display name (for example, Kit) and a username ending in `bot`.
-3. Copy the token BotFather gives you into `.env`:
+## 1. Get Kit *(Terminal)*
+
+```bash
+git clone https://github.com/im-trustworthy/KitBot.git
+cd KitBot
+uv sync
+cp .env.example .env
+```
+
+**You should see:** `uv run kitbot --version` prints `kitbot` and a version number. If `uv`
+isn't found, install it first ([What you need](../setup.md#what-you-need)).
+
+## 2. Add your xAI API key *(Browser, then Edit .env)*
+
+1. Sign in at [console.x.ai](https://console.x.ai), open **API Keys**, create a key, and copy it.
+2. Paste it into `.env`:
 
    ```
-   TELEGRAM_BOT_TOKEN=123456789:AA...
+   XAI_API_KEY=xai-...
    ```
 
-## 2. Decide what the bot can see (privacy mode)
+3. *(Terminal)* Check that the key works:
 
-Telegram bots start with **privacy mode on**. In groups, the bot then only receives:
+   ```bash
+   printf 'say hi\nexit\n' | uv run kitbot console --direct
+   ```
 
-- commands addressed to it, such as `/ask@your_bot what's new?`;
-- replies to its own messages.
+**You should see** a line starting with `Kit>` and a short greeting. If it says
+`Kit> Something went wrong on my end`, the log line just above says why; see
+[Common problems](../setup.md#common-problems).
 
-That's enough to use Kit through `/ask`, `/image`, `/forget` and `/help` (Kit registers these
-with Telegram, so they autocomplete) and by replying to Kit's messages.
+## 3. Create the bot *(Telegram app)*
 
-To call Kit by name (`kit, ...`), turn privacy mode off: send `/setprivacy` to BotFather, pick
-your bot, and choose **Disable**. Telegram then delivers every group message to your bot
-process; Kit ignores every message that doesn't call it, so nothing else goes to the model.
+1. Open a chat with [@BotFather](https://t.me/BotFather) and send `/newbot`.
+2. Send a display name, such as `Kit`.
+3. Send a username. It must end in `bot`, such as `ourgroup_kit_bot`.
+4. BotFather replies with a token that looks like `123456789:AAH...`. Copy it into `.env`:
 
-Privacy mode applies when the bot joins a group. If you change it after adding the bot, remove
-the bot from the group and add it again. Making the bot a group admin has the same effect as
-turning privacy mode off.
+   ```
+   TELEGRAM_BOT_TOKEN=123456789:AAH...
+   ```
 
-## 3. Run it and allow your group
+## 4. Let the bot hear its name *(Telegram app)*
+
+Telegram bots start with **privacy mode** on, which hides ordinary group messages from them,
+including ones that start with `kit`. Turn it off:
+
+1. Send `/setprivacy` to @BotFather.
+2. Pick your bot.
+3. Choose **Disable**.
+
+**You should see** BotFather confirm that the new status is disabled.
+
+Telegram then delivers every group message to your copy of Kit, and Kit drops every message
+that doesn't call it: those never reach the AI and aren't logged.
+
+Do this before adding the bot to a group. Privacy mode is applied when the bot joins, so if the
+bot is already in the group, remove it and add it again.
+
+> Prefer to keep privacy mode on? Skip this step. Kit then only sees commands addressed to it,
+> such as `/ask@ourgroup_kit_bot what's new?`, and replies to its own messages.
+
+## 5. Check the setup *(Terminal)*
+
+```bash
+uv run kitbot check
+```
+
+**You should see** these lines among the output:
+
+```
+api key:   XAI_API_KEY is set
+telegram:  on
+```
+
+## 6. Start Kit *(Terminal)*
 
 ```bash
 uv run kitbot
 ```
 
-Add the bot to your group and say `kit hello` (or `/ask@your_bot hello` with privacy mode on).
-Kit replies with the chat's ID. Group IDs are negative, so the line looks like
-`telegram:-1001234567890`. Add it to `.env` and restart Kit:
+**You should see** `telegram: connected as @ourgroup_kit_bot` (with your bot's username). Leave
+Kit running. AI agents: run it in the background and keep reading its output.
 
-```
-KITBOT_ALLOWED_CHATS=telegram:-1001234567890
-```
+## 7. Add Kit to your group and allow it *(Telegram app, then Edit .env)*
 
-Separate several chats with commas. Direct messages to the bot use your user ID, which Kit
-also reports the first time.
+1. In the group, tap the group's name, choose **Add members**, search for your bot's username,
+   and add it.
+2. Send `kit hello` in the group.
+3. Kit replies *I'm not switched on in this chat yet* with the chat's ID, such as
+   `telegram:-1001234567890`. The same ID appears in Kit's log:
+   `ignoring chat not on the allowlist: telegram:-1001234567890`.
+4. Put the ID in `.env`. Separate several IDs with commas.
 
-## Tips
+   ```
+   KITBOT_ALLOWED_CHATS=telegram:-1001234567890
+   ```
 
-- After adding the bot to your groups, send BotFather `/setjoingroups` and choose **Disable**,
-  so nobody else can add it to theirs.
-- Kit turns link previews off, so search sources don't fill the chat with cards.
-- The allowlist ID format is `telegram:<chat id>`.
+5. *(Terminal)* Restart Kit: press Ctrl+C, then run `uv run kitbot` again.
+
+**You should see** the ID on the `allowlist:` line of `uv run kitbot check`.
+
+## 8. Try it *(Telegram app)*
+
+- `kit, what's the weather in Lima?` gets an answer, with source links.
+- `kit image a lighthouse at dawn` gets a picture.
+- `kit help` lists what Kit can do.
+
+That's it. To keep Kit running after you close the terminal, see
+[Keep Kit running](../setup.md#keep-kit-running).
+
+## 9. Lock it down *(Telegram app, optional)*
+
+Once Kit is in your groups, send `/setjoingroups` to @BotFather, pick your bot, and choose
+**Disable**, so nobody else can add it to their groups. (Kit wouldn't answer there anyway, but
+this keeps it out.)
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `telegram stopped: InvalidToken: ... was rejected by the server` | The token is wrong or was revoked. In @BotFather, send `/mybots`, pick the bot, choose **API Token**, and copy it again. |
+| `telegram:  off` from `uv run kitbot check` | `TELEGRAM_BOT_TOKEN` is empty, or you're running Kit from a folder without that `.env`. |
+| Kit is silent when you write `kit ...` in the group, and its log shows nothing | Privacy mode is still on for that group. Redo step 4, then remove the bot from the group and add it again. Meanwhile, `/ask@your_bot ...` works. |
+| `Conflict: terminated by other getUpdates request` in the log | Another program is using the same bot token, often a second copy of Kit. Stop the other one. |
+| Kit answers direct messages but not the group | The group isn't allowed yet (step 7), or privacy mode is on (step 4). |
+
+## What Kit sees on Telegram
+
+- With privacy mode off, Telegram sends Kit every message in its groups. Kit acts only on
+  messages that start with `kit`, end with `, kit?`, @mention the bot, reply to Kit, or use one
+  of its commands.
+- Kit registers `/ask`, `/image`, `/forget` and `/help` with Telegram, so they autocomplete.
+- Direct messages to the bot work too. Their chat ID is the sender's user ID, which Kit reports
+  the same way the first time.
+- Kit turns link previews off, so source links don't fill the chat with cards.

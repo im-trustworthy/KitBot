@@ -74,6 +74,7 @@ class GroupMeAdapter(Adapter):
         @web.post("/groupme/{secret}")
         async def callback(secret: str, request: Request) -> dict:
             if not hmac.compare_digest(secret.encode(), self.callback_secret.encode()):
+                log.warning("groupme: rejected a callback with the wrong secret")
                 raise HTTPException(status_code=404)
             try:
                 payload = await request.json()

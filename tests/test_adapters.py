@@ -60,11 +60,12 @@ CALLBACK = {
 }
 
 
-async def test_groupme_callback_needs_the_secret():
+async def test_groupme_callback_needs_the_secret(caplog):
     recorder, posts = Recorder(Reply("hi")), []
     adapter = groupme(recorder, posts)
     assert (await call(adapter, "/groupme/wrong", CALLBACK)).status_code == 404
     assert recorder.messages == []
+    assert "rejected a callback with the wrong secret" in caplog.text
     assert (await call(adapter, f"/groupme/{SECRET}", CALLBACK)).status_code == 200
     msg = recorder.messages[0]
     assert (msg.platform, msg.chat_id, msg.user_name, msg.text) == (
