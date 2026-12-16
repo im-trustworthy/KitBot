@@ -13,6 +13,26 @@ answering in your group, one step at a time.
 Not sure? Start with Telegram: it's the quickest, and you can add the others later to the same
 running copy of Kit.
 
+## The setup wizard
+
+`uv run kitbot setup` covers the same steps as the guides by asking questions in the terminal:
+
+- the bot's personality, name and daily spending cap;
+- the xAI key, checked with xAI (and, if you agree, one test message that costs under a cent);
+- each chat app's tokens, checked with that app: it tells you if Telegram's privacy mode is
+  still on, gives you Discord's invite link, and notices swapped Slack tokens;
+- for GroupMe, a callback secret and the callback URL to paste into GroupMe. That URL is the
+  one secret the wizard shows, because you have to paste it.
+
+It saves each answer to `.env` straight away, keeps values that already work, and never shows a
+key on screen. At the end it connects to your chat apps without the model: say hello in each
+group you want the bot in, and it asks whether to switch the bot on there (on Discord and Slack,
+in that channel or the whole server or workspace). The wizard needs a person at the keyboard,
+so AI agents should use the guides, or ask the person to run it in their own terminal.
+
+The guides are still the place to look when something goes wrong: each has a Troubleshooting
+table.
+
 ## What you need
 
 - **A computer that stays on while Kit runs.** macOS or Linux; on Windows, use WSL.

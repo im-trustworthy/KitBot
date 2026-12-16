@@ -47,6 +47,23 @@ chat apps at once, keeping Kit running, and fixing common problems.
 **Instagram is not supported.** Meta's Instagram Messaging API only covers one-to-one
 conversations, not group chats.
 
+### The setup wizard
+
+Rather answer questions than edit files? Get the code, then run the wizard:
+
+```bash
+git clone https://github.com/im-trustworthy/KitBot.git
+cd KitBot
+uv run kitbot setup
+```
+
+It asks for the bot's name, personality, keys and daily spending cap, and saves each answer to
+`.env`. Before it saves a key or token, it checks it with the service that issued it, and warns
+about common mistakes, such as Telegram's privacy mode still being on. It never shows a key on
+screen. At the end it starts the bot: say hello in your group, and the wizard asks whether to
+switch the bot on there. Run it again any time to change something; it keeps whatever already
+works. The guides below cover the same ground step by step.
+
 ### Quickstart: Telegram in five minutes
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), an

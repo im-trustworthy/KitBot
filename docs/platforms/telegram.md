@@ -11,6 +11,10 @@
 Each step says where it happens: *(Terminal)* steps are commands, the rest are done by a person.
 AI agents: read [For AI agents](../setup.md#for-ai-agents-helping-someone-set-up-kit) first.
 
+Prefer answering questions? After step 1, run `uv run kitbot setup`: it walks through the same
+steps, checks each token as you paste it, and switches the bot on in your group. Come back here
+if something goes wrong.
+
 ## 1. Get Kit *(Terminal)*
 
 ```bash

@@ -22,13 +22,13 @@ from .core.bot import Bot, Features
 from .core.limits import Limits
 from .core.memory import Memory, SqliteMemory
 from .core.persona import PersonaError, builtin_persona_names, load_persona
+from .envfile import ENV_FILE, add_allowed_chat, env_file_warnings
 from .modules import MusicLinks
 from .providers import ProviderError, build_provider
 
 log = logging.getLogger("kitbot")
 
 MIN_GROUPME_SECRET = 16
-ENV_FILE = ".env"
 SECRET_NAME = re.compile(r".*(_KEY|_TOKEN|_SECRET|_BOT_ID|_BOTS)$")
 
 
@@ -143,39 +143,6 @@ def redact(text: str) -> str:
     return text
 
 
-def env_file_warnings(path: str = ENV_FILE) -> list[str]:
-    """Warn about names set twice in .env, where the last line silently wins. Never shows
-    values, only whether the line that wins is empty."""
-    try:
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    seen: dict[str, list[tuple[int, bool]]] = {}
-    for number, line in enumerate(lines, 1):
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        name, _, value = line.removeprefix("export ").partition("=")
-        filled = bool(value.strip().strip("'\""))
-        seen.setdefault(name.strip(), []).append((number, filled))
-    warnings = []
-    for name, uses in seen.items():
-        if len(uses) < 2:
-            continue
-        where = ", ".join(str(n) for n, _ in uses)
-        last_line, last_filled = uses[-1]
-        if not last_filled and any(filled for _, filled in uses):
-            warnings.append(
-                f"{name} is in {path} more than once (lines {where}), and the last one "
-                f"(line {last_line}) is empty, so your value is ignored. Delete line {last_line}."
-            )
-        else:
-            warnings.append(
-                f"{name} is in {path} more than once (lines {where}); line {last_line} wins."
-            )
-    return warnings
-
-
 def config_warnings(config: dict, provider=None) -> list[str]:
     warnings = []
     lim = config.get("limits") or {}
@@ -213,25 +180,12 @@ def cmd_allow(chat: str, path: str = ENV_FILE) -> int:
             "telegram:-1001234567890 (Kit logs it when someone talks to it in a new chat)."
         )
         return 2
-    env = Path(path)
-    if not env.exists():
+    if not Path(path).exists():
         print(f"error: no {path} here. Run this in the Kit folder (cp .env.example .env first).")
         return 2
-    lines = env.read_text(encoding="utf-8").splitlines()
-    index = None
-    for i, line in enumerate(lines):
-        if line.strip().removeprefix("export ").split("=", 1)[0].strip() == "KITBOT_ALLOWED_CHATS":
-            index = i
-    if index is None:
-        lines.append(f"KITBOT_ALLOWED_CHATS={chat}")
-    else:
-        value = lines[index].split("=", 1)[1].strip().strip("'\"")
-        chats = [c.strip() for c in value.split(",") if c.strip()]
-        if chat in chats:
-            print(f"{chat} is already allowed. Restart Kit if it isn't answering there yet.")
-            return 0
-        lines[index] = "KITBOT_ALLOWED_CHATS=" + ",".join([*chats, chat])
-    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if not add_allowed_chat(path, chat):
+        print(f"{chat} is already allowed. Restart Kit if it isn't answering there yet.")
+        return 0
     print(f"Allowed {chat} in {path}. Restart Kit to apply it.")
     return 0
 
@@ -301,6 +255,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     allow = sub.add_parser("allow", help="allow the bot to answer in a chat (edits .env)")
     allow.add_argument("chat", help="the chat ID Kit logged, such as telegram:-1001234567890")
     sub.add_parser("personas", help="list the built-in personas")
+    sub.add_parser("setup", help="answer a few questions to set the bot up (writes .env)")
     args = parser.parse_args(argv)
     if args.command is None:
         args.command, args.only = "run", None
@@ -317,6 +272,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "allow":
         return cmd_allow(args.chat)
+    if args.command == "setup":
+        from .setup import run_setup
+
+        return run_setup(args.config)
     try:
         config = load_config(args.config)
     except ConfigError as exc:

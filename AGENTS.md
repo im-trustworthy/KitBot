@@ -39,6 +39,7 @@ uv run kitbot              # every platform whose tokens are set
 uv run kitbot console      # local REPL that behaves like a group chat (--direct: no trigger word)
 uv run kitbot check        # print the effective config and platform status, never secrets
 uv run kitbot allow telegram:-100123   # add one chat to KITBOT_ALLOWED_CHATS in .env
+uv run kitbot setup        # interactive wizard for a person at a terminal (refuses without one)
 uv run kitbot run --only telegram,discord
 ```
 
@@ -50,6 +51,9 @@ person must act (*(Browser)*, *(Telegram app)*, *(Edit .env)*...), and most end 
 **You should see**, so you can confirm each step before the next.
 
 - Run the terminal steps yourself; hand the person the other steps one at a time and wait.
+- `uv run kitbot setup` is an interactive wizard for a person at their own terminal. It needs a
+  TTY, so you can't drive it; offer it to a person who would rather answer questions, and
+  follow the guides yourself.
 - Let the person paste secrets into `.env`. If they paste one into the chat, write it to `.env`
   and never repeat it. Never print `.env` or commit it; `uv run kitbot check` shows what is set
   without showing values.
@@ -89,6 +93,8 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 to 3.13.
 src/kitbot/
   app.py               CLI entry point; builds the bot and runs the enabled adapters in one loop
   config.py            defaults.yaml + config.yaml + environment, validation, platform status
+  envfile.py           reads and edits .env (used by `kitbot allow` and the wizard)
+  setup.py             `kitbot setup`: the wizard, key checks, and switching chats on
   defaults.yaml        built-in settings, including the default model IDs
   core/
     message.py         IncomingMessage, Reply, Image: the only shapes adapters see

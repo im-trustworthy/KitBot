@@ -236,7 +236,7 @@ def test_name_setting(tmp_path, monkeypatch, capsys):
 def test_env_file_warns_when_an_empty_line_hides_a_value(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("XAI_API_KEY=xai-real\n\nXAI_API_KEY=\n")
-    from kitbot.app import env_file_warnings
+    from kitbot.envfile import env_file_warnings
 
     (warning,) = env_file_warnings()
     assert "XAI_API_KEY" in warning and "line 3" in warning and "ignored" in warning
