@@ -49,8 +49,8 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/), an
 1. **Get the code.**
 
    ```bash
-   git clone https://github.com/im-trustworthy/kitbot.git
-   cd kitbot
+   git clone https://github.com/im-trustworthy/KitBot.git
+   cd KitBot
    cp .env.example .env
    ```
 
