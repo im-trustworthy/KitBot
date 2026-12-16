@@ -1,0 +1,20 @@
+# Secrets and local settings
+.env
+config.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime output
+*.db
+kitbot-images/
+
+# OS
+.DS_Store

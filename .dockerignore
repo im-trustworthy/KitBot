@@ -1,0 +1,14 @@
+.git
+.github
+.githooks
+.venv
+.env
+config.yaml
+*.db
+kitbot-images
+tests
+docs
+scripts
+**/__pycache__
+.pytest_cache
+.ruff_cache

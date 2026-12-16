@@ -1,0 +1,174 @@
+"""GroupMe, over its bot callback URL and /v3/bots/post. This one needs a public HTTPS URL.
+
+GroupMe does not sign callbacks, so the callback path carries a secret
+(``/groupme/<GROUPME_CALLBACK_SECRET>``). Requests to any other path are rejected.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hmac
+import logging
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
+
+from ..core.message import IncomingMessage, Reply
+from .base import Adapter
+
+log = logging.getLogger("kitbot.groupme")
+
+POST_URL = "https://api.groupme.com/v3/bots/post"
+IMAGE_SERVICE_URL = "https://image.groupme.com/pictures"
+
+
+class _Server(uvicorn.Server):
+    """A uvicorn server that leaves signal handling to the app."""
+
+    def install_signal_handlers(self) -> None:
+        return None
+
+    @contextlib.contextmanager
+    def capture_signals(self):
+        yield
+
+
+class GroupMeAdapter(Adapter):
+    platform = "groupme"
+    max_message_chars = 1000
+
+    def __init__(
+        self,
+        handler,
+        settings=None,
+        callback_secret: str = "",
+        default_bot_id: str | None = None,
+        access_token: str | None = None,
+        http: httpx.AsyncClient | None = None,
+    ):
+        super().__init__(handler, settings)
+        self.callback_secret = callback_secret
+        self.bots: dict[str, str] = {
+            str(k): str(v) for k, v in (self.settings.get("bots") or {}).items()
+        }
+        self.default_bot_id = default_bot_id
+        self.access_token = access_token
+        self.http = http or httpx.AsyncClient(timeout=30)
+        self._tasks: set[asyncio.Task] = set()
+        self.web = self.build_app()
+
+    def build_app(self) -> FastAPI:
+        web = FastAPI(
+            docs_url=None,
+            redoc_url=None,
+            openapi_url=None,
+            telemetry={"auto_configure": False},
+        )
+
+        @web.get("/healthz")
+        async def healthz() -> dict:
+            return {"ok": True}
+
+        @web.post("/groupme/{secret}")
+        async def callback(secret: str, request: Request) -> dict:
+            if not hmac.compare_digest(secret.encode(), self.callback_secret.encode()):
+                raise HTTPException(status_code=404)
+            try:
+                payload = await request.json()
+            except ValueError as exc:
+                raise HTTPException(status_code=400) from exc
+            if isinstance(payload, dict):
+                task = asyncio.create_task(self.handle_callback(payload))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+            return {"ok": True}
+
+        return web
+
+    async def run(self) -> None:
+        host = self.settings.get("host", "0.0.0.0")
+        port = int(self.settings.get("port", 8080))
+        server = _Server(
+            uvicorn.Config(
+                self.web,
+                host=host,
+                port=port,
+                log_level="warning",
+                access_log=False,
+                lifespan="off",
+            )
+        )
+        log.info("groupme: listening on %s:%d (callback path /groupme/<secret>)", host, port)
+        serving = asyncio.create_task(server.serve())
+        try:
+            await asyncio.shield(serving)
+        except asyncio.CancelledError:
+            server.should_exit = True
+            await serving
+            raise
+        finally:
+            await self.http.aclose()
+
+    def bot_id_for(self, group_id: str) -> str | None:
+        return self.bots.get(group_id) or self.default_bot_id
+
+    async def handle_callback(self, payload: dict) -> None:
+        if payload.get("sender_type") != "user":
+            return
+        group_id = str(payload.get("group_id") or "")
+        bot_id = self.bot_id_for(group_id)
+        if not group_id or not bot_id:
+            return
+        msg = IncomingMessage(
+            platform=self.platform,
+            chat_id=group_id,
+            user_id=str(payload.get("user_id") or payload.get("sender_id") or ""),
+            user_name=str(payload.get("name") or "someone"),
+            text=str(payload.get("text") or ""),
+            message_id=str(payload.get("id") or "") or None,
+        )
+        reply = await self.dispatch(msg)
+        if reply:
+            await self.send(bot_id, reply)
+
+    async def send(self, bot_id: str, reply: Reply) -> None:
+        text = reply.text
+        picture_url = None
+        if reply.image:
+            picture_url = await self.upload_image(reply.image.data, reply.image.mime_type)
+            if picture_url is None and reply.image.url:
+                text = f"{text}\n{reply.image.url}".strip()
+            elif picture_url is None:
+                text = (f"{text}\n" if text else "") + (
+                    "(I made an image, but posting images to GroupMe needs GROUPME_ACCESS_TOKEN.)"
+                )
+        chunks = self.chunks(text) or [""]
+        for i, chunk in enumerate(chunks):
+            body = {"bot_id": bot_id, "text": chunk}
+            if i == 0 and picture_url:
+                body["picture_url"] = picture_url
+            if not chunk and "picture_url" not in body:
+                continue
+            try:
+                response = await self.http.post(POST_URL, json=body)
+                if response.status_code >= 300:
+                    log.warning("groupme: post failed with HTTP %d", response.status_code)
+            except httpx.HTTPError as exc:
+                log.warning("groupme: post failed: %s", type(exc).__name__)
+
+    async def upload_image(self, data: bytes | None, mime_type: str) -> str | None:
+        if not data or not self.access_token:
+            return None
+        try:
+            response = await self.http.post(
+                IMAGE_SERVICE_URL,
+                content=data,
+                headers={"X-Access-Token": self.access_token, "Content-Type": mime_type},
+            )
+            response.raise_for_status()
+            return (response.json().get("payload") or {}).get("picture_url")
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("groupme: image upload failed: %s", type(exc).__name__)
+            return None

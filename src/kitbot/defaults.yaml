@@ -1,0 +1,54 @@
+# Built-in defaults. A config.yaml next to where you run kitbot overrides any of these,
+# and environment variables (see .env.example) override both.
+
+persona: default
+
+provider:
+  kind: xai                      # xai or openai_compat
+  model: grok-4.3                # check current IDs at https://docs.x.ai
+  image_model: grok-imagine-image-2.0
+  api_key_env: XAI_API_KEY
+  base_url: null                 # required for openai_compat
+  timeout_seconds: 90
+  max_tool_turns: 3              # caps how many search rounds one reply may take
+  reasoning_effort: null
+  max_tokens_param: max_tokens   # openai_compat only; some OpenAI models need max_completion_tokens
+  # Used only when the provider does not report the cost itself (xAI does).
+  input_usd_per_mtok: 0
+  output_usd_per_mtok: 0
+  usd_per_image: 0
+  usd_per_search_call: 0
+
+features:
+  web_search: true
+  x_search: true
+  images: true
+  show_sources: true
+  max_sources: 3
+  memory_turns: 6                # triggered exchanges remembered per chat; 0 turns memory off
+  memory_path: null              # a SQLite file path keeps memory across restarts
+  music_links: false
+
+limits:
+  allowed_chats: []              # e.g. ["telegram:-1001234567890"]; "*" allows every chat
+  user_requests: 5               # per user...
+  per_seconds: 60                # ...in this many seconds
+  daily_spend_usd: 2.00          # resets at 00:00 UTC; 0 turns the cap off
+
+platforms:
+  telegram:
+    enabled: auto                # auto starts it when its token is set
+  discord:
+    enabled: auto
+    message_content: true        # false: @mentions only, no portal intent needed
+  slack:
+    enabled: auto
+  groupme:
+    enabled: auto
+    host: 0.0.0.0
+    port: 8080                   # the PORT environment variable wins, as on Render
+    bots: {}                     # group_id: bot_id, for more than one GroupMe group
+
+logging:
+  level: INFO
+  log_content: false             # true logs message text; leave off outside debugging

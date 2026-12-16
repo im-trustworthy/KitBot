@@ -1,0 +1,113 @@
+# AGENTS.md
+
+Instructions for coding agents and contributors working on Kit (`kitbot`), a self-hosted AI bot
+for group chats on Telegram, Discord, Slack and GroupMe.
+
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (it installs the right Python, 3.11 or newer; `.python-version`
+  pins 3.12 for development).
+- For a live run: an xAI API key, plus a token for at least one chat platform.
+- For committing: `gitleaks` (`brew install gitleaks`), which the pre-commit hook runs.
+
+## Setup
+
+```bash
+uv sync                               # creates .venv with runtime and dev dependencies
+cp .env.example .env                  # then fill in keys; .env is git-ignored
+git config core.hooksPath .githooks   # once per clone: enables the publish sweep hooks
+```
+
+## Configuration
+
+Settings are layered: `src/kitbot/defaults.yaml` (built-in), then an optional `config.yaml`
+(see `config.example.yaml`), then environment variables from `.env` (see `.env.example`).
+
+- Secrets come only from environment variables: `XAI_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+  `DISCORD_BOT_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `GROUPME_BOT_ID`,
+  `GROUPME_CALLBACK_SECRET`, `GROUPME_ACCESS_TOKEN`.
+- A platform starts when its secrets are set (`enabled: auto`).
+- `KITBOT_ALLOWED_CHATS` lists the chats the bot may answer in, as `platform:id`.
+
+## Run
+
+```bash
+uv run kitbot              # every platform whose tokens are set
+uv run kitbot console      # local REPL that behaves like a group chat (--direct: no trigger word)
+uv run kitbot check        # print the effective config and platform status, never secrets
+uv run kitbot run --only telegram,discord
+```
+
+For the five-minute Telegram setup, follow the Quickstart in `README.md`.
+
+## Test and lint
+
+```bash
+uv run pytest              # offline: a fake provider and mocked HTTP; no keys needed
+uv run ruff check .
+uv run ruff format --check .
+python3 scripts/sweep.py   # publish sweep; must report clean before any commit
+```
+
+CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 to 3.13.
+`.github/workflows/sweep.yml` runs the publish sweep and a secret scan.
+
+## Project layout
+
+```
+src/kitbot/
+  app.py               CLI entry point; builds the bot and runs the enabled adapters in one loop
+  config.py            defaults.yaml + config.yaml + environment, validation, platform status
+  defaults.yaml        built-in settings, including the default model IDs
+  core/
+    message.py         IncomingMessage, Reply, Image: the only shapes adapters see
+    router.py          trigger word / @mention / slash command -> Route, or None
+    bot.py             Bot.handle(): allowlist, rate limit, spend cap, provider call, memory
+    memory.py          last N triggered exchanges per chat (in RAM, or SQLite)
+    limits.py          allowlist, per-user rate limit, daily spend cap
+    persona.py         persona YAML loading and validation
+  providers/
+    base.py            Provider interface, request/result types, errors
+    xai.py             xAI Responses API (web_search, x_search tools) and image generation
+    openai_compat.py   any OpenAI-compatible Chat Completions API
+    http.py            shared HTTP error and image helpers
+  adapters/            one file per platform: console, telegram, discord, slack, groupme
+  modules/             optional add-ons; music_links.py replies to song links with song.link
+  personas/            built-in persona YAML files (default.yaml, examples/)
+tests/                 pytest suite; conftest.py has FakeProvider and message()
+docs/platforms/        one setup guide per platform
+scripts/sweep.py       publish sweep run by the git hooks and CI
+```
+
+## Invariants: do not break these
+
+1. **Only triggered messages leave the chat.** `Router.route()` returning `None` means the
+   message is dropped: never sent to a provider, stored, or logged. A module may act on
+   untriggered messages only if it sends nothing off the machine (music links build a URL
+   locally).
+2. **No message content in logs** unless `logging.log_content` is true. Log chat keys, token
+   counts and costs, not text, user names or prompts. Provider errors must not echo the prompt.
+3. **The allowlist is checked before any provider call.** Only the `console` platform is exempt.
+4. **The rate limit and the daily spend cap are checked before any provider call**, and every
+   call's cost is recorded with `Limits.record_spend()`.
+5. **Adapters hold no model logic, and the core holds no platform logic.** Adapters build an
+   `IncomingMessage`, call the handler, and send the `Reply`. Nothing under `core/` or
+   `providers/` imports a platform library.
+6. **Secrets come only from environment variables.** Never read them from `config.yaml`, print
+   them, or log them.
+7. **No model IDs in Python code.** They live in `defaults.yaml` and user config.
+8. **Personas never impersonate real people.** Built-in personas are fictional characters.
+9. **Tests stay offline.** Use `FakeProvider` and `httpx.MockTransport`; no real API calls.
+10. **The publish sweep stays clean.** Run `python3 scripts/sweep.py` before committing and never
+    bypass the hooks with `--no-verify`. No to-do markers, notes files, or personal details in the
+    repo. `CLAUDE.md` contains only `@AGENTS.md`.
+
+## Adding a platform
+
+1. Add `src/kitbot/adapters/<platform>.py` with an `Adapter` subclass whose `run()` connects and
+   serves until cancelled, cleaning up in `finally`.
+2. Set `addressed=True` on messages the platform marks as aimed at the bot (mention, reply, DM),
+   and strip the mention markup from the text.
+3. Register its secrets in `PLATFORM_SECRETS` (`config.py`), build it in `adapters/__init__.py`,
+   and add it to `defaults.yaml` and `config.example.yaml`.
+4. Add tests and a `docs/platforms/<platform>.md` guide, and link it from the README table.

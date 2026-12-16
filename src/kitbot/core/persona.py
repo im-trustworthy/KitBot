@@ -1,0 +1,91 @@
+"""Personas: plain YAML files that set the bot's name, trigger words and voice."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
+
+import yaml
+
+BUILTIN_PREFIX = "builtin:"
+
+
+class PersonaError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Persona:
+    name: str
+    trigger_words: tuple[str, ...]
+    system_prompt: str
+    temperature: float = 0.7
+    max_reply_chars: int = 800
+    trigger_anywhere: bool = False
+
+    @classmethod
+    def from_dict(cls, data: dict, source: str = "persona") -> Persona:
+        if not isinstance(data, dict):
+            raise PersonaError(f"{source}: expected a mapping at the top level")
+        missing = [k for k in ("name", "system_prompt") if not data.get(k)]
+        if missing:
+            raise PersonaError(f"{source}: missing required field(s): {', '.join(missing)}")
+        triggers = data.get("trigger_words") or [data["name"]]
+        if isinstance(triggers, str):
+            triggers = [triggers]
+        triggers = tuple(str(t).strip().lower() for t in triggers if str(t).strip())
+        if not triggers:
+            raise PersonaError(f"{source}: trigger_words must contain at least one word")
+        temperature = float(data.get("temperature", 0.7))
+        if not 0.0 <= temperature <= 2.0:
+            raise PersonaError(f"{source}: temperature must be between 0 and 2")
+        max_chars = int(data.get("max_reply_chars", 800))
+        if max_chars < 50:
+            raise PersonaError(f"{source}: max_reply_chars must be at least 50")
+        return cls(
+            name=str(data["name"]).strip(),
+            trigger_words=triggers,
+            system_prompt=str(data["system_prompt"]).strip(),
+            temperature=temperature,
+            max_reply_chars=max_chars,
+            trigger_anywhere=bool(data.get("trigger_anywhere", False)),
+        )
+
+    @property
+    def max_output_tokens(self) -> int:
+        # About four characters per token, with headroom so the model can finish a sentence.
+        return max(64, int(self.max_reply_chars / 3))
+
+
+def builtin_persona_names() -> list[str]:
+    root = resources.files("kitbot.personas")
+    names = [p.name[:-5] for p in root.iterdir() if p.name.endswith(".yaml")]
+    names += [
+        f"examples/{p.name[:-5]}"
+        for p in root.joinpath("examples").iterdir()
+        if p.name.endswith(".yaml")
+    ]
+    return sorted(names)
+
+
+def load_persona(ref: str | None) -> Persona:
+    """Load a persona from a file path, or from a built-in name such as ``default``."""
+    ref = (ref or "default").strip()
+    if ref.startswith(BUILTIN_PREFIX):
+        ref = ref[len(BUILTIN_PREFIX) :]
+    path = Path(ref).expanduser()
+    if path.suffix in (".yaml", ".yml") and path.exists():
+        text, source = path.read_text(encoding="utf-8"), str(path)
+    else:
+        name = ref[:-5] if ref.endswith(".yaml") else ref
+        resource = resources.files("kitbot.personas").joinpath(f"{name}.yaml")
+        if not resource.is_file():
+            known = ", ".join(builtin_persona_names())
+            raise PersonaError(f"persona '{ref}' not found; give a YAML path or one of: {known}")
+        text, source = resource.read_text(encoding="utf-8"), f"built-in persona '{name}'"
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise PersonaError(f"{source}: invalid YAML: {exc}") from exc
+    return Persona.from_dict(data, source)

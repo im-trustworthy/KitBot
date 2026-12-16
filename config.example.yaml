@@ -1,0 +1,60 @@
+# Copy to config.yaml to change any setting. Every key is optional: anything you leave out
+# keeps the default shown here. Secrets (API keys, bot tokens) go in .env, never in this file.
+
+# A built-in persona (default, examples/trivia-host, examples/roast-master) or a path to your
+# own YAML file. Run `uv run kitbot personas` to list the built-ins.
+persona: default
+
+provider:
+  kind: xai                      # xai, or openai_compat for OpenAI, OpenRouter, Ollama, LM Studio...
+  model: grok-4.3                # model IDs change often: check https://docs.x.ai
+  image_model: grok-imagine-image-2.0   # null turns images off; grok-imagine-image is cheaper
+  api_key_env: XAI_API_KEY       # the .env variable that holds the API key
+  base_url: null                 # required for openai_compat, e.g. https://openrouter.ai/api/v1
+  timeout_seconds: 90
+  max_tool_turns: 3              # xai: caps the search rounds behind one reply
+  reasoning_effort: null         # xai: e.g. low; null leaves the model's default
+  max_tokens_param: max_tokens   # openai_compat: some OpenAI models want max_completion_tokens
+  # Prices used for the daily spend cap when the provider does not report the cost itself.
+  # xAI reports the billed cost, so these only matter for openai_compat.
+  input_usd_per_mtok: 0
+  output_usd_per_mtok: 0
+  usd_per_image: 0
+  usd_per_search_call: 0
+
+features:
+  web_search: true               # let the model search the web (xai)
+  x_search: true                 # let the model search posts on X (xai)
+  images: true                   # "kit image ..." makes a picture
+  show_sources: true             # add the top source links under searched answers
+  max_sources: 3
+  memory_turns: 6                # triggered exchanges remembered per chat; 0 turns memory off
+  memory_path: null              # e.g. kitbot-memory.db to keep memory across restarts
+  music_links: false             # reply to shared song links with a song.link page
+
+limits:
+  # Chats the bot may answer in, as platform:id. The bot tells you a chat's ID the first time
+  # someone talks to it there. "*" allows every chat: only use it with a tight spend cap.
+  allowed_chats: []
+  user_requests: 5               # each user gets this many requests...
+  per_seconds: 60                # ...per this many seconds
+  daily_spend_usd: 2.00          # resets at 00:00 UTC; 0 turns the cap off
+
+platforms:
+  # enabled: auto starts a platform when its tokens are in .env; true or false force it.
+  telegram:
+    enabled: auto
+  discord:
+    enabled: auto
+    message_content: true        # false if you only want @mentions (no portal intent needed)
+  slack:
+    enabled: auto
+  groupme:
+    enabled: auto
+    host: 0.0.0.0
+    port: 8080                   # the PORT environment variable wins, as on Render
+    bots: {}                     # for several groups: {"<group_id>": "<bot_id>", ...}
+
+logging:
+  level: INFO
+  log_content: false             # true logs message text; leave it off outside debugging
