@@ -184,7 +184,7 @@ def validate(config: dict) -> None:
     name = config.get("name")
     if name is not None and not NAME_RE.fullmatch(" ".join(str(name).split())):
         raise ConfigError(
-            f"name '{name}' won't work: use 1 to 32 letters, digits, spaces, hyphens or "
+            f"name '{name}' won't work: use 2 to 32 letters, digits, spaces, hyphens or "
             "apostrophes, starting with a letter"
         )
     provider = config.get("provider") or {}

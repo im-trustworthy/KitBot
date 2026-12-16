@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 BUILTIN_PREFIX = "builtin:"
-NAME_RE = re.compile(r"[^\W\d_][\w '-]{0,31}")
+NAME_RE = re.compile(r"[^\W\d_][\w '-]{1,31}")
 
 
 class PersonaError(ValueError):
@@ -68,7 +68,7 @@ class Persona:
         name = " ".join(str(name).split())
         if not NAME_RE.fullmatch(name):
             raise PersonaError(
-                f"name '{name}' won't work: use 1 to 32 letters, digits, spaces, hyphens or "
+                f"name '{name}' won't work: use 2 to 32 letters, digits, spaces, hyphens or "
                 "apostrophes, starting with a letter"
             )
         return replace(self, name=name, trigger_words=(name.lower(),))

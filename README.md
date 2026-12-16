@@ -197,8 +197,13 @@ silently leave a default in place.
 
 xAI bills per token, per search call and per image, and reports the cost of every request. Kit
 adds those costs up against the daily cap, including requests xAI bills but doesn't answer
-(such as one its usage policy blocks). A short answer costs a fraction of a cent, a searched
-answer a little more, and an image a few cents. See
+(such as one its usage policy blocks).
+
+As a guide, with the default model at December 2026 prices: a short answer that doesn't search
+costs about $0.001, and an answer that searches the web costs $0.02 to $0.04, because the search
+results add thousands of tokens to the question. Images cost a few cents each. So the default
+$2 cap covers roughly 50 to 100 searched answers a day. To spend less, turn off
+`features.web_search` and `features.x_search`. See
 [xAI's pricing](https://docs.grok.com/developers/pricing) for current rates. The spend total
 lives in memory, so it restarts at zero if Kit restarts.
 

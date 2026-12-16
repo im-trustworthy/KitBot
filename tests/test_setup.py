@@ -311,9 +311,36 @@ def test_setup_needs_a_terminal(tmp_path, monkeypatch, capsys):
 async def test_wizard_keeps_the_default_name_out_of_env(tmp_path, name):
     env = tmp_path / ".env"
     env.write_text(f"XAI_API_KEY={KEY}\n")
-    # personality, name, no test message, Telegram, no token yet, keep the cap
-    ui = ScriptedUI(answers=["", name, "n", "", "", ""])
+    # personality, name, no test message, Telegram, no token yet (Enter twice), keep the cap
+    ui = ScriptedUI(answers=["", name, "n", "", "", "", ""])
     wizard = Wizard(ui, env_path=env, environ={"XAI_API_KEY": KEY}, http=client(services))
     await wizard.run()
     assert ui.answers == []
     assert "KITBOT_NAME" not in env.read_text()
+
+
+async def test_one_empty_enter_does_not_skip_a_token(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(f"XAI_API_KEY={KEY}\n")
+    # personality, name, no test message, Telegram, Enter by accident, then the token,
+    # keep the cap, don't start now
+    ui = ScriptedUI(answers=["", "", "n", "telegram", "", TOKEN, "", "n"])
+    wizard = Wizard(ui, env_path=env, environ={"XAI_API_KEY": KEY}, http=client(services))
+    assert await wizard.run() == 0
+    assert "Nothing was pasted" in ui.text
+    assert dotenv_values(env)["TELEGRAM_BOT_TOKEN"] == TOKEN
+    assert ui.answers == []
+
+
+async def test_a_yes_or_no_answer_is_not_taken_as_the_name(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(f"XAI_API_KEY={KEY}\nKITBOT_NAME=Elmo\n")
+    environ = {"XAI_API_KEY": KEY, "KITBOT_NAME": "Elmo"}
+    # personality, "n" meant for a later question, then Enter to keep Elmo, no test message,
+    # Telegram, no token (Enter twice), keep the cap
+    ui = ScriptedUI(answers=["", "n", "", "n", "", "", "", ""])
+    wizard = Wizard(ui, env_path=env, environ=environ, http=client(services))
+    assert await wizard.run() == 0
+    assert "yes-or-no question" in ui.text
+    assert dotenv_values(env)["KITBOT_NAME"] == "Elmo"
+    assert ui.answers == []

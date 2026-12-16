@@ -418,6 +418,15 @@ class Wizard:
         update_env(self.env_path, values)
         self.environ.update(values)
 
+    def paste(self, question: str) -> str:
+        """Ask for a secret. An empty Enter is easy to press by accident while copying a token
+        from a browser, so it skips only when pressed twice in a row."""
+        value = self.ui.secret(question)
+        if not value:
+            self.ui.say("  Nothing was pasted. Paste it now, or press Enter again to skip this.")
+            value = self.ui.secret(question)
+        return value
+
     def report(self, check: Check) -> None:
         self.ui.say(f"  {'OK' if check.ok else 'Problem'}: {check.summary}")
         for warning in check.warnings:
@@ -478,6 +487,12 @@ class Wizard:
         ui.say(f'People call the bot by its name, as in "{current.lower()}, what\'s the weather?"')
         while True:
             name = " ".join(ui.ask("Name", current).split())
+            if name.lower() in ("y", "n", "yes", "no"):
+                ui.say(
+                    "  That looks like the answer to a yes-or-no question. Type the name you want, "
+                    f"or press Enter to keep {current}."
+                )
+                continue
             try:
                 base.renamed(name)
                 break
@@ -500,7 +515,7 @@ class Wizard:
             ui.say("credits: add some under Billing if it has none.")
         while True:
             if not key:
-                key = ui.secret(f"Paste your {var}")
+                key = self.paste(f"Paste your {var}")
                 if not key:
                     self.todo.append(f"Add {var} to .env: the bot can't answer without it.")
                     return
@@ -576,8 +591,9 @@ class Wizard:
         else:
             for line in instructions:
                 ui.say(line)
+            ui.say("Take your time: this waits while you do that.")
         while True:
-            value = ui.secret(f"Paste the {label}")
+            value = self.paste(f"Paste the {label}")
             if not value:
                 self.todo.append(f"Add {var} to .env.")
                 return None
@@ -641,8 +657,8 @@ class Wizard:
             ui.say("Create the Slack app from the manifest in docs/platforms/slack.md (steps 3")
             ui.say("to 5). It gives you two tokens: xapp-... and xoxb-....")
         while True:
-            app = ui.secret("Paste the app-level token (xapp-...)")
-            bot = ui.secret("Paste the bot token (xoxb-...)")
+            app = self.paste("Paste the app-level token (xapp-...)")
+            bot = self.paste("Paste the bot token (xoxb-...)") if app else ""
             if not app or not bot:
                 self.todo.append("Add SLACK_APP_TOKEN and SLACK_BOT_TOKEN to .env.")
                 return
@@ -687,7 +703,7 @@ class Wizard:
             )
         bot_id = self.get("GROUPME_BOT_ID")
         if not bot_id or not yes(ui, "Keep the GroupMe bot ID that's already in .env?"):
-            bot_id = ui.secret("Paste the Bot ID")
+            bot_id = self.paste("Paste the Bot ID")
             if not bot_id:
                 self.todo.append("Add GROUPME_BOT_ID to .env.")
                 return

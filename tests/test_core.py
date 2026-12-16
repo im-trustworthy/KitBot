@@ -170,6 +170,8 @@ def test_persona_can_be_renamed():
     assert persona.prompt.startswith("You are Big Al,")
     with pytest.raises(PersonaError):
         load_persona("default").renamed("<script>")
+    with pytest.raises(PersonaError, match="2 to 32"):
+        load_persona("default").renamed("n")
 
 
 def test_limits_reserve_and_settle():
