@@ -90,7 +90,7 @@ class SlackAdapter(Adapter):
                     channel=channel,
                     file=reply.image.data,
                     filename=reply.image.filename,
-                    initial_comment=reply.text or None,
+                    initial_comment=slack_escape(reply.text) or None,
                     thread_ts=thread_ts,
                 )
                 return
@@ -100,7 +100,7 @@ class SlackAdapter(Adapter):
             for chunk in self.chunks(text):
                 await client.chat_postMessage(
                     channel=channel,
-                    text=chunk,
+                    text=slack_escape(chunk),
                     thread_ts=thread_ts,
                     unfurl_links=False,
                     unfurl_media=False,
@@ -138,3 +138,8 @@ def strip_slack_markup(text: str) -> str:
     text = re.sub(r"<(https?://[^>]+)>", r"\1", text)
     text = re.sub(r"<#[A-Z0-9]+\|([^>]+)>", r"#\1", text)
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
+def slack_escape(text: str) -> str:
+    """Escape &, < and > so model output can't become an @channel ping or a disguised link."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

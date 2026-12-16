@@ -26,7 +26,9 @@ isn't found, install it first ([What you need](../setup.md#what-you-need)).
 ## 2. Add your xAI API key *(Browser, then Edit .env)*
 
 1. Sign in at [console.x.ai](https://console.x.ai), open **API Keys**, create a key, and copy it.
-2. Paste it into `.env`:
+   The account needs credits: if it has none, add some under **Billing**.
+2. Paste it into `.env`, on the `XAI_API_KEY=` line that's already there (don't add a second
+   one: the last line wins, even if it's empty):
 
    ```
    XAI_API_KEY=xai-...
@@ -130,17 +132,18 @@ uv run kitbot
 **You should see** `slack: connected to <workspace> (team ID T...) as kit`. Leave Kit running.
 AI agents: run it in the background and keep reading its output.
 
-## 8. Invite Kit to a channel and allow it *(Slack, then Edit .env)*
+## 8. Invite Kit to a channel and allow it *(Slack, then Terminal)*
 
 1. In the channel, send `/invite @Kit`.
 2. Send `kit hello`.
 3. Kit replies *I'm not switched on in this chat yet* with the channel's ID. Kit's log shows
-   both IDs: `ignoring chat not on the allowlist: slack:C... or slack:T...`.
-4. Put one of them in `.env`. The `T...` team ID allows the whole workspace; the `C...` channel
-   ID allows just that channel.
+   it, then the workspace's ID in parentheses:
+   `ignoring chat not on the allowlist: slack:C... (or, to allow a wider scope instead: slack:T...)`.
+4. *(Terminal)* Allow one of them. The `C...` channel ID allows just that channel; the `T...`
+   team ID allows the whole workspace.
 
-   ```
-   KITBOT_ALLOWED_CHATS=slack:C0123ABCD
+   ```bash
+   uv run kitbot allow slack:C0123ABCD
    ```
 
 5. *(Terminal)* Restart Kit: press Ctrl+C, then run `uv run kitbot` again.
@@ -157,6 +160,11 @@ AI agents: run it in the background and keep reading its output.
 
 That's it. To keep Kit running after you close the terminal, see
 [Keep Kit running](../setup.md#keep-kit-running).
+
+### Give it another name *(Edit .env, optional)*
+
+Set `KITBOT_NAME` in `.env`, such as `KITBOT_NAME=Jarvis`, and restart Kit. It then answers to
+`jarvis, ...` instead of `kit, ...`. Also change the display name under **App Home** in the app's settings.
 
 ## Troubleshooting
 

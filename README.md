@@ -65,7 +65,8 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/), an
    - send `/setprivacy`, pick your bot, and choose **Disable**, so the bot can hear its name in
      groups. (Kit still ignores everything that doesn't call it.)
 
-3. **Paste your keys** into `.env`:
+3. **Paste your keys** into `.env`, filling in the lines that are already there (don't add a
+   second `XAI_API_KEY=` line: the last one wins). The xAI account needs credits.
 
    ```
    XAI_API_KEY=xai-...
@@ -79,28 +80,43 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/), an
    ```
 
 5. **Add the bot to your group** and say `kit hello`. The first time, Kit answers with the
-   chat's ID, such as `telegram:-1001234567890`. Put it in `.env`, then stop Kit (Ctrl+C) and
-   start it again:
+   chat's ID, such as `telegram:-1001234567890`. Allow it, then stop Kit (Ctrl+C) and start it
+   again:
 
-   ```
-   KITBOT_ALLOWED_CHATS=telegram:-1001234567890
+   ```bash
+   uv run kitbot allow telegram:-1001234567890
    ```
 
 Now try `kit, what's the weather in Lima?` or `kit image a lighthouse at dawn`.
 
 To try Kit without any chat app, run `uv run kitbot console`.
 
+### Give it your own name
+
+Kit is only the default. Set `KITBOT_NAME` in `.env` and the bot answers to that name instead,
+and introduces itself with it:
+
+```
+KITBOT_NAME=Jarvis
+```
+
+Now people say `jarvis, what's up?`. Restart the bot after changing it. The name people see on
+the bot's profile is set in each chat app (BotFather, the Discord or Slack app settings, the
+GroupMe bot), so rename it there too.
+
 ## Talking to Kit
+
+These examples use the default name; use yours if you set `KITBOT_NAME`.
 
 | You say | Kit does |
 | --- | --- |
 | `kit, <question>` or `hey kit <question>` | Answers |
 | `<question>, kit?` | Answers |
 | `@kit <question>` or a reply to Kit | Answers |
-| `kit image <description>` (also `draw`, `pic`) | Makes an image |
+| `kit image <description>` (also `draw ...`, `picture of ...`) | Makes an image |
 | `kit forget` | Forgets this chat's conversation |
 | `kit help` | Shows these commands |
-| `/ask`, `/image`, `/forget`, `/help` | The same, as slash commands |
+| `/ask`, `/image`, `/forget`, `/help` | The same, as slash commands (not on Slack) |
 
 A plain mention of the word mid-sentence, as in "I bought a drum kit", doesn't trigger it.
 Set `trigger_anywhere: true` in a persona if you want it to.
@@ -115,7 +131,8 @@ Set `trigger_anywhere: true` in a persona if you want it to.
 - **Chat allowlist.** Kit only answers in chats you list, so a stranger can't add your bot to
   their group and spend your API credits.
 - **Spend cap.** A per-user rate limit and a daily cost ceiling (default $2/day). When the cap is
-  hit, Kit says it's out of juice until midnight UTC.
+  hit, Kit says it's out of juice until midnight UTC. It protects you from a group that won't
+  stop asking for images; set `KITBOT_DAILY_SPEND_USD=0` in `.env` to turn it off.
 - **Keys stay in `.env`** on your machine or host.
 
 ## Personas
@@ -144,24 +161,29 @@ Everything works with only `.env`. To change more, copy
 documented there. The main settings:
 
 - **Model.** `provider.model` and `provider.image_model`. Model IDs change often, so check
-  [xAI's docs](https://docs.x.ai) for current ones.
+  [xAI's docs](https://docs.grok.com/developers/models) for current ones.
 - **Other providers.** Set `provider.kind: openai_compat` and `provider.base_url` to use OpenAI,
   OpenRouter, or a local model served by Ollama or LM Studio. Set `provider.api_key_env` to the
   `.env` variable holding its key. Web and X search are xAI-only.
 - **Search.** `features.web_search` and `features.x_search` turn each search on or off.
 - **Memory.** `features.memory_turns` sets how many exchanges Kit remembers per chat; 0 turns
   memory off. Memory lives in RAM unless you set `features.memory_path` to a SQLite file.
+- **Name.** `name` (or `KITBOT_NAME` in `.env`): what the bot is called and answers to.
 - **Limits.** `limits.user_requests`, `limits.per_seconds` and `limits.daily_spend_usd`.
 - **Music links.** `features.music_links: true`.
 
-Environment variables in `.env` override `config.yaml`; see [.env.example](.env.example).
+Environment variables in `.env` override `config.yaml`; see [.env.example](.env.example). Kit
+stops with a clear error if `config.yaml` has a setting it doesn't know, so a typo can't
+silently leave a default in place.
 
 ### What it costs
 
 xAI bills per token, per search call and per image, and reports the cost of every request. Kit
-adds those costs up against the daily cap. A short answer costs a fraction of a cent, a
-searched answer a little more, and an image a few cents. See [xAI's pricing](https://docs.x.ai)
-for current rates. The spend total lives in memory, so it restarts at zero if Kit restarts.
+adds those costs up against the daily cap, including requests xAI bills but doesn't answer
+(such as one its usage policy blocks). A short answer costs a fraction of a cent, a searched
+answer a little more, and an image a few cents. See
+[xAI's pricing](https://docs.grok.com/developers/pricing) for current rates. The spend total
+lives in memory, so it restarts at zero if Kit restarts.
 
 ## Hosting
 

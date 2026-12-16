@@ -1,14 +1,20 @@
-"""Personas: plain YAML files that set the bot's name, trigger words and voice."""
+"""Personas: plain YAML files that set the bot's name, trigger words and voice.
+
+A persona's ``system_prompt`` may say ``{name}`` wherever the bot's name belongs, so the same
+persona works under any name the owner picks.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
 import yaml
 
 BUILTIN_PREFIX = "builtin:"
+NAME_RE = re.compile(r"[^\W\d_][\w '-]{0,31}")
 
 
 class PersonaError(ValueError):
@@ -51,6 +57,21 @@ class Persona:
             max_reply_chars=max_chars,
             trigger_anywhere=bool(data.get("trigger_anywhere", False)),
         )
+
+    @property
+    def prompt(self) -> str:
+        """The system prompt with ``{name}`` filled in."""
+        return self.system_prompt.replace("{name}", self.name)
+
+    def renamed(self, name: str) -> Persona:
+        """The same persona under another name, which also becomes its only trigger word."""
+        name = " ".join(str(name).split())
+        if not NAME_RE.fullmatch(name):
+            raise PersonaError(
+                f"name '{name}' won't work: use 1 to 32 letters, digits, spaces, hyphens or "
+                "apostrophes, starting with a letter"
+            )
+        return replace(self, name=name, trigger_words=(name.lower(),))
 
     @property
     def max_output_tokens(self) -> int:

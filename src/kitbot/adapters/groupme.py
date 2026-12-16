@@ -47,13 +47,14 @@ class GroupMeAdapter(Adapter):
         default_bot_id: str | None = None,
         access_token: str | None = None,
         http: httpx.AsyncClient | None = None,
+        bots: dict[str, str] | None = None,
     ):
         super().__init__(handler, settings)
         self.callback_secret = callback_secret
-        self.bots: dict[str, str] = {
-            str(k): str(v) for k, v in (self.settings.get("bots") or {}).items()
-        }
-        self.default_bot_id = default_bot_id
+        self.bots = {str(k): str(v) for k, v in (bots or {}).items()}
+        # With a group-to-bot map, only mapped groups are answered: a fallback bot would post
+        # one group's conversation into another group.
+        self.default_bot_id = None if self.bots else default_bot_id
         self.access_token = access_token
         self.http = http or httpx.AsyncClient(timeout=30)
         self._tasks: set[asyncio.Task] = set()
@@ -102,7 +103,18 @@ class GroupMeAdapter(Adapter):
             )
         )
         log.info("groupme: listening on %s:%d (callback path /groupme/<secret>)", host, port)
-        serving = asyncio.create_task(server.serve())
+
+        async def serve() -> None:
+            # uvicorn calls sys.exit() when it can't bind, which would stop every platform.
+            try:
+                await server.serve()
+            except SystemExit:
+                raise RuntimeError(
+                    f"could not listen on port {port}; another program may be using it "
+                    "(set PORT in .env to use a different port)"
+                ) from None
+
+        serving = asyncio.create_task(serve())
         try:
             await asyncio.shield(serving)
         except asyncio.CancelledError:
@@ -115,12 +127,26 @@ class GroupMeAdapter(Adapter):
     def bot_id_for(self, group_id: str) -> str | None:
         return self.bots.get(group_id) or self.default_bot_id
 
+    @staticmethod
+    def parse_bots(value: str) -> dict[str, str]:
+        """Parse GROUPME_BOTS, a comma-separated list of group_id:bot_id pairs."""
+        bots = {}
+        for pair in value.replace("\n", ",").split(","):
+            if not pair.strip():
+                continue
+            group, sep, bot = pair.strip().partition(":")
+            if not sep or not group.strip() or not bot.strip():
+                raise ValueError("GROUPME_BOTS must look like group_id:bot_id,group_id:bot_id")
+            bots[group.strip()] = bot.strip()
+        return bots
+
     async def handle_callback(self, payload: dict) -> None:
         if payload.get("sender_type") != "user":
             return
         group_id = str(payload.get("group_id") or "")
         bot_id = self.bot_id_for(group_id)
         if not group_id or not bot_id:
+            log.info("groupme: no bot for group %s; add it to GROUPME_BOTS", group_id or "?")
             return
         msg = IncomingMessage(
             platform=self.platform,

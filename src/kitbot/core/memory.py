@@ -6,6 +6,7 @@ written to disk unless a SQLite path is configured.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from collections import defaultdict, deque
@@ -44,7 +45,11 @@ class SqliteMemory(Memory):
 
     def __init__(self, path: str | Path, max_turns: int = 6):
         super().__init__(max_turns)
-        self._db = sqlite3.connect(str(Path(path).expanduser()))
+        path = Path(path).expanduser()
+        if not path.exists():
+            # Memory holds chat text: keep the file readable by this user only.
+            os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+        self._db = sqlite3.connect(str(path))
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS exchanges (chat TEXT, at REAL, user_name TEXT, "
             "user_text TEXT, bot_text TEXT)"
@@ -57,7 +62,7 @@ class SqliteMemory(Memory):
             return []
         rows = self._db.execute(
             "SELECT user_name, user_text, bot_text FROM exchanges WHERE chat = ? "
-            "ORDER BY at DESC LIMIT ?",
+            "ORDER BY rowid DESC LIMIT ?",
             (chat_key, self.max_turns),
         ).fetchall()
         return [Exchange(*row) for row in reversed(rows)]
@@ -70,8 +75,8 @@ class SqliteMemory(Memory):
             (chat_key, time.time(), exchange.user_name, exchange.user_text, exchange.bot_text),
         )
         self._db.execute(
-            "DELETE FROM exchanges WHERE chat = ? AND at NOT IN "
-            "(SELECT at FROM exchanges WHERE chat = ? ORDER BY at DESC LIMIT ?)",
+            "DELETE FROM exchanges WHERE chat = ? AND rowid NOT IN "
+            "(SELECT rowid FROM exchanges WHERE chat = ? ORDER BY rowid DESC LIMIT ?)",
             (chat_key, chat_key, self.max_turns),
         )
         self._db.commit()

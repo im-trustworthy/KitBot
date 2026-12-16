@@ -28,7 +28,9 @@ isn't found, install it first ([What you need](../setup.md#what-you-need)).
 ## 2. Add your xAI API key *(Browser, then Edit .env)*
 
 1. Sign in at [console.x.ai](https://console.x.ai), open **API Keys**, create a key, and copy it.
-2. Paste it into `.env`:
+   The account needs credits: if it has none, add some under **Billing**.
+2. Paste it into `.env`, on the `XAI_API_KEY=` line that's already there (don't add a second
+   one: the last line wins, even if it's empty):
 
    ```
    XAI_API_KEY=xai-...
@@ -125,16 +127,16 @@ curl https://some-random-words.trycloudflare.com/healthz
 
 **You should see** `{"ok":true}`.
 
-## 8. Allow the group *(GroupMe, then Edit .env)*
+## 8. Allow the group *(GroupMe, then Terminal)*
 
 1. Send `kit hello` in the group.
 2. Kit replies *I'm not switched on in this chat yet* with the group's ID, such as
    `groupme:12345678`. The same ID appears in Kit's log:
    `ignoring chat not on the allowlist: groupme:12345678`.
-3. Put the ID in `.env`:
+3. *(Terminal)* Allow it:
 
-   ```
-   KITBOT_ALLOWED_CHATS=groupme:12345678
+   ```bash
+   uv run kitbot allow groupme:12345678
    ```
 
 4. *(Terminal)* Restart Kit: press Ctrl+C, then run `uv run kitbot` again. Leave the tunnel
@@ -162,8 +164,8 @@ GROUPME_ACCESS_TOKEN=<your access token>
 ## 10. Make it permanent on Render *(Browser, optional)*
 
 The tunnel only works while your computer is on. To keep Kit running, deploy it to
-[Render](https://render.com) with the Blueprint in `render.yaml`. It uses Render's paid starter
-plan, because the free plan sleeps when idle and misses messages.
+[Render](https://render.com) with the Blueprint in `render.yaml`. It uses Render's smallest
+paid instance (0.5c-512mb), because the free plan sleeps when idle and misses messages.
 
 1. Put your copy of Kit on GitHub, for example by forking the repository.
 2. In the [Render dashboard](https://dashboard.render.com), choose **New**, then **Blueprint**,
@@ -180,12 +182,19 @@ plan, because the free plan sleeps when idle and misses messages.
 To post images, add `GROUPME_ACCESS_TOKEN` under the service's **Environment** tab. Kit's log
 is under the service's **Logs** tab.
 
+### Give it another name *(Edit .env, optional)*
+
+Set `KITBOT_NAME` in `.env`, such as `KITBOT_NAME=Jarvis`, and restart Kit. It then answers to
+`jarvis, ...` instead of `kit, ...`. Also edit the bot's **Name** at [dev.groupme.com](https://dev.groupme.com).
+
 ## Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
 | `error: GROUPME_CALLBACK_SECRET must be at least 16 random characters` | Redo step 3. |
-| `groupme:   off` from `uv run kitbot check` | `GROUPME_BOT_ID` or `GROUPME_CALLBACK_SECRET` is empty. |
+| `groupme:   missing GROUPME_BOT_ID` (or another name) from `uv run kitbot check` | Add the value it names to `.env`. |
+| `groupme: no bot for group ...; add it to GROUPME_BOTS` in Kit's log | You set `GROUPME_BOTS` but left that group out. Add it, as in [Several groups](#several-groups). |
+| `could not listen on port 8080` | Another program is using the port. Stop it, or set `PORT` in `.env` to a free port and start the tunnel on that port. |
 | `groupme: rejected a callback with the wrong secret` in Kit's log | The secret in the bot's Callback URL doesn't match `GROUPME_CALLBACK_SECRET`. Fix the URL at dev.groupme.com. |
 | `kit hello` gets nothing and Kit's log shows nothing | GroupMe can't reach Kit. Check that the tunnel is running, that `curl <address>/healthz` works, and that the bot's Callback URL uses the current tunnel address. |
 | `groupme: post failed with HTTP 404` | `GROUPME_BOT_ID` is wrong, or the bot was deleted. |
@@ -194,15 +203,17 @@ is under the service's **Logs** tab.
 ## Several groups
 
 A GroupMe bot belongs to one group. For several groups, create one bot per group, all with the
-same callback URL, and map each group to its bot in a `config.yaml` file in the Kit folder:
+same callback URL, and list each group with its bot in `.env`, as `group_id:bot_id` pairs
+separated by commas:
 
-```yaml
-platforms:
-  groupme:
-    bots:
-      "12345678": "<bot id for that group>"
-      "87654321": "<bot id for that group>"
 ```
+GROUPME_BOTS=12345678:<bot id for that group>,87654321:<bot id for that group>
+```
+
+Once `GROUPME_BOTS` is set, Kit ignores `GROUPME_BOT_ID`, so list your first group there too.
+Kit never answers a group through another group's bot: a group missing from the list gets no
+reply. Allow each group with `uv run kitbot allow groupme:<group id>`. On Render, add
+`GROUPME_BOTS` under the service's **Environment** tab.
 
 ## What Kit sees on GroupMe
 

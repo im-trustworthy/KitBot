@@ -1,4 +1,7 @@
+import asyncio
 import logging
+
+import pytest
 
 from kitbot.core.bot import FAILED, IMAGES_OFF, OUT_OF_JUICE, REFUSED, Bot, Features, clip
 from kitbot.core.limits import Limits
@@ -207,3 +210,44 @@ def test_clip_prefers_sentence_boundaries():
     assert clip(text, 45) == "First sentence here. Second sentence is…"
     assert clip("short", 40) == "short"
     assert clip("a" * 100, 50).endswith("…")
+
+
+async def test_billed_refusals_count_against_the_cap(make_bot):
+    limits = Limits(allowed_chats=["telegram:-100"], user_requests=0, daily_spend_usd=0.12)
+    provider = FakeProvider(fail_with=ProviderRefusal("blocked", cost_usd=0.05))
+    bot = make_bot(provider=provider, limits=limits)
+    replies = [await bot.handle(message("kit, something rude")) for _ in range(4)]
+    assert [r.text for r in replies] == [REFUSED, REFUSED, REFUSED, OUT_OF_JUICE]
+    assert limits.spent_today == pytest.approx(0.15)
+
+
+async def test_concurrent_requests_cannot_blow_through_the_cap(make_bot):
+    class Slow(FakeProvider):
+        async def chat(self, request):
+            await asyncio.sleep(0.01)
+            return await super().chat(request)
+
+    limits = Limits(allowed_chats=["telegram:-100"], user_requests=0, daily_spend_usd=0.10)
+    bot = make_bot(provider=Slow(cost=0.02), limits=limits)
+    replies = await asyncio.gather(
+        *(bot.handle(message("kit, hi", user_id=str(i))) for i in range(40))
+    )
+    assert any(r.text == OUT_OF_JUICE for r in replies)
+    assert limits.spent_today <= 0.10
+
+
+async def test_renamed_bot_answers_to_its_new_name(make_bot, provider):
+    bot = make_bot(persona=load_persona("default").renamed("Jarvis"))
+    assert await bot.handle(message("kit, hi")) is None
+    reply = await bot.handle(message("jarvis, hi"))
+    assert reply.text == "Hello from the fake."
+    assert "You are Jarvis" in provider.requests[0].system
+    assert "Kit" not in provider.requests[0].system
+
+
+async def test_not_allowed_log_names_one_id_first(make_bot, caplog):
+    caplog.set_level(logging.INFO, logger="kitbot")
+    bot = make_bot()
+    msg = message("kit hi", platform="discord", chat_id="555", scope_ids=("777",))
+    await bot.handle(msg)
+    assert "allowlist: discord:555 (or, to allow a wider scope instead: discord:777)" in caplog.text

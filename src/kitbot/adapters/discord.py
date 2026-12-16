@@ -90,11 +90,12 @@ class DiscordAdapter(Adapter):
             if not chunks and file is None:
                 return
             first = chunks.pop(0) if chunks else None
-            kwargs = {"allowed_mentions": no_ping}
+            # No pings, and no link previews: source and song.link URLs stay plain links.
+            kwargs = {"allowed_mentions": no_ping, "suppress_embeds": True}
             if file is not None:
                 kwargs["file"] = file
             await message.reply(first, mention_author=False, **kwargs)
             for chunk in chunks:
-                await message.channel.send(chunk, allowed_mentions=no_ping)
+                await message.channel.send(chunk, allowed_mentions=no_ping, suppress_embeds=True)
         except discord.DiscordException as exc:
             log.warning("discord: send failed: %s", exc)

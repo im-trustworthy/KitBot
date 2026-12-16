@@ -6,7 +6,7 @@ import pytest
 
 from kitbot.adapters.console import ConsoleAdapter
 from kitbot.adapters.groupme import GroupMeAdapter
-from kitbot.adapters.slack import SlackAdapter, strip_slack_markup
+from kitbot.adapters.slack import SlackAdapter, slack_escape, strip_slack_markup
 from kitbot.core.message import Image, IncomingMessage, Reply
 
 SECRET = "s" * 24
@@ -87,9 +87,60 @@ async def test_groupme_ignores_bots_and_system_messages():
 
 async def test_groupme_maps_groups_to_bots():
     recorder, posts = Recorder(Reply("hi")), []
-    adapter = groupme(recorder, posts, settings={"bots": {"555": "bot-555"}})
+    adapter = groupme(recorder, posts, bots={"555": "bot-555"})
     await call(adapter, f"/groupme/{SECRET}", dict(CALLBACK, group_id="555"))
     assert posts[0][2]["bot_id"] == "bot-555"
+
+
+async def test_groupme_never_answers_an_unmapped_group_through_another_groups_bot():
+    recorder, posts = Recorder(Reply("hi")), []
+    adapter = groupme(recorder, posts, bots={"555": "bot-555"})
+    await call(adapter, f"/groupme/{SECRET}", dict(CALLBACK, group_id="999"))
+    assert recorder.messages == []
+    assert posts == []
+
+
+def test_groupme_parse_bots():
+    assert GroupMeAdapter.parse_bots("1:a, 2:b,") == {"1": "a", "2": "b"}
+    assert GroupMeAdapter.parse_bots("") == {}
+    with pytest.raises(ValueError, match="group_id:bot_id"):
+        GroupMeAdapter.parse_bots("1a")
+
+
+async def test_groupme_busy_port_is_an_error_not_an_exit():
+    import socket
+
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        adapter = groupme(Recorder(), [], settings={"host": "127.0.0.1", "port": port})
+        with pytest.raises(RuntimeError, match=f"port {port}"):
+            await asyncio.wait_for(adapter.run(), timeout=10)
+
+
+def test_slack_escapes_outgoing_markup():
+    assert slack_escape("<!channel> a & b <https://x|y>") == (
+        "&lt;!channel&gt; a &amp; b &lt;https://x|y&gt;"
+    )
+
+
+def test_telegram_ignores_edited_messages():
+    from datetime import datetime
+
+    from telegram import Chat, Message, Update, User
+
+    from kitbot.adapters.telegram import NEW_MESSAGES
+
+    msg = Message(
+        message_id=1,
+        date=datetime.now(),
+        chat=Chat(id=-100, type="group"),
+        from_user=User(id=42, first_name="Sam", is_bot=False),
+        text="kit hi",
+    )
+    assert NEW_MESSAGES.check_update(Update(update_id=1, message=msg))
+    assert not NEW_MESSAGES.check_update(Update(update_id=2, edited_message=msg))
 
 
 async def test_groupme_splits_long_replies():

@@ -1,7 +1,9 @@
 """Music links: when someone shares a song, reply with a page that has it on every service.
 
-The reply is a song.link page built from the shared URL. No API is called and nothing is
-sent anywhere: the page is only fetched if someone in the chat opens it.
+The reply is a song.link page built from the shared URL. Kit calls no API. The page is
+fetched when someone opens it, or when the chat app builds a link preview: Kit turns previews
+off on Telegram, Discord and Slack, but GroupMe may still fetch one, which shows song.link the
+shared link.
 """
 
 from __future__ import annotations

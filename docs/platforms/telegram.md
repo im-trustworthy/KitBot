@@ -26,7 +26,9 @@ isn't found, install it first ([What you need](../setup.md#what-you-need)).
 ## 2. Add your xAI API key *(Browser, then Edit .env)*
 
 1. Sign in at [console.x.ai](https://console.x.ai), open **API Keys**, create a key, and copy it.
-2. Paste it into `.env`:
+   The account needs credits: if it has none, add some under **Billing**.
+2. Paste it into `.env`, on the `XAI_API_KEY=` line that's already there (don't add a second
+   one: the last line wins, even if it's empty):
 
    ```
    XAI_API_KEY=xai-...
@@ -95,7 +97,7 @@ uv run kitbot
 **You should see** `telegram: connected as @ourgroup_kit_bot` (with your bot's username). Leave
 Kit running. AI agents: run it in the background and keep reading its output.
 
-## 7. Add Kit to your group and allow it *(Telegram app, then Edit .env)*
+## 7. Add Kit to your group and allow it *(Telegram app, then Terminal)*
 
 1. In the group, tap the group's name, choose **Add members**, search for your bot's username,
    and add it.
@@ -103,10 +105,11 @@ Kit running. AI agents: run it in the background and keep reading its output.
 3. Kit replies *I'm not switched on in this chat yet* with the chat's ID, such as
    `telegram:-1001234567890`. The same ID appears in Kit's log:
    `ignoring chat not on the allowlist: telegram:-1001234567890`.
-4. Put the ID in `.env`. Separate several IDs with commas.
+4. *(Terminal)* Allow it. This adds the ID to `KITBOT_ALLOWED_CHATS` in `.env`; run it once per
+   group.
 
-   ```
-   KITBOT_ALLOWED_CHATS=telegram:-1001234567890
+   ```bash
+   uv run kitbot allow telegram:-1001234567890
    ```
 
 5. *(Terminal)* Restart Kit: press Ctrl+C, then run `uv run kitbot` again.
@@ -122,11 +125,17 @@ Kit running. AI agents: run it in the background and keep reading its output.
 That's it. To keep Kit running after you close the terminal, see
 [Keep Kit running](../setup.md#keep-kit-running).
 
+### Give it another name *(Edit .env, optional)*
+
+Set `KITBOT_NAME` in `.env`, such as `KITBOT_NAME=Jarvis`, and restart Kit. It then answers to
+`jarvis, ...` instead of `kit, ...`. Also send `/setname` to @BotFather to change the name people see.
+
 ## 9. Lock it down *(Telegram app, optional)*
 
-Once Kit is in your groups, send `/setjoingroups` to @BotFather, pick your bot, and choose
-**Disable**, so nobody else can add it to their groups. (Kit wouldn't answer there anyway, but
-this keeps it out.)
+Once Kit is in every group you want it in, send `/setjoingroups` to @BotFather, pick your bot,
+and choose **Disable**. Kit stays in the groups it's already in, but nobody can add it to new
+ones. (Kit wouldn't answer there anyway, but this keeps it out.) To add it to another group
+later, set it back to **Enable** first.
 
 ## Troubleshooting
 

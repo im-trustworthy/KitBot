@@ -4,12 +4,22 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from ..core.message import Image
+if TYPE_CHECKING:
+    from ..core.message import Image
 
 
 class ProviderError(Exception):
-    """The provider failed. The message is safe to log: it never holds chat content."""
+    """The provider failed. The message is safe to log: it never holds chat content.
+
+    ``cost_usd`` is what the failed call was billed, when the provider bills for it, so the
+    daily cap still counts it.
+    """
+
+    def __init__(self, message: str = "", cost_usd: float | None = None):
+        super().__init__(message)
+        self.cost_usd = cost_usd
 
 
 class ProviderRefusal(ProviderError):
@@ -59,6 +69,7 @@ class Pricing:
     output_usd_per_mtok: float = 0.0
     usd_per_image: float = 0.0
     usd_per_search_call: float = 0.0
+    usd_per_refusal: float = 0.0
 
     def chat_cost(self, input_tokens: int, output_tokens: int, search_calls: int = 0) -> float:
         return (
@@ -80,6 +91,11 @@ class Provider(ABC):
     @property
     def supports_images(self) -> bool:
         return bool(self.image_model)
+
+    @property
+    def cost_blind(self) -> bool:
+        """True when this provider can't tell the daily cap what calls cost."""
+        return False
 
     @abstractmethod
     async def chat(self, request: ChatRequest) -> ChatResult: ...

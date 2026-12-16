@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -19,6 +20,7 @@ from .http import image_from_response, parse_response
 
 USD_TICKS = 10_000_000_000
 NANO_USD = 1_000_000_000
+INLINE_CITATION = re.compile(r"\s?\[\[\d+\]\]\([^)\s]*\)")
 
 
 @dataclass
@@ -29,6 +31,7 @@ class XAIProvider(Provider):
     max_tool_turns: int = 3
     reasoning_effort: str | None = None
     client: httpx.AsyncClient | None = field(default=None, repr=False)
+    download_transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)
 
     name = "xai"
     supports_search = True
@@ -58,22 +61,12 @@ class XAIProvider(Provider):
         if tools:
             body["tools"] = tools
             body["max_turns"] = self.max_tool_turns
+            # Sources are listed after the reply instead of as [[1]](url) links inside it.
+            body["include"] = ["no_inline_citations"]
         if self.reasoning_effort:
             body["reasoning"] = {"effort": self.reasoning_effort}
 
         data = await self._post("/responses", body)
-        text, refusal, sources = read_output(data.get("output"))
-        if refusal and not text:
-            raise ProviderRefusal("model refused")
-        if not text:
-            reason = (data.get("incomplete_details") or {}).get("reason") or data.get("status")
-            if reason and any(w in str(reason).lower() for w in ("filter", "moderation", "safety")):
-                raise ProviderRefusal(f"incomplete: {reason}")
-            raise ProviderError(f"empty response (status={data.get('status')}, reason={reason})")
-        for url in data.get("citations") or []:
-            if isinstance(url, str) and url not in sources:
-                sources.append(url)
-
         usage = data.get("usage") or {}
         input_tokens = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
         output_tokens = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
@@ -81,6 +74,24 @@ class XAIProvider(Provider):
         if cost is None:
             tool_calls = int(usage.get("num_server_side_tools_used") or 0)
             cost = self.pricing.chat_cost(input_tokens, output_tokens, tool_calls)
+
+        text, refusal, sources = read_output(data.get("output"))
+        text = INLINE_CITATION.sub("", text).strip()
+        if refusal and not text:
+            raise ProviderRefusal("model refused", cost_usd=cost or self.pricing.usd_per_refusal)
+        if not text:
+            reason = (data.get("incomplete_details") or {}).get("reason") or data.get("status")
+            if reason and any(w in str(reason).lower() for w in ("filter", "moderation", "safety")):
+                raise ProviderRefusal(
+                    f"incomplete: {reason}", cost_usd=cost or self.pricing.usd_per_refusal
+                )
+            raise ProviderError(
+                f"empty response (status={data.get('status')}, reason={reason})", cost_usd=cost
+            )
+        for url in data.get("citations") or []:
+            if isinstance(url, str) and url not in sources:
+                sources.append(url)
+
         return ChatResult(
             text=text,
             cost_usd=cost,
@@ -96,7 +107,7 @@ class XAIProvider(Provider):
             "/images/generations",
             {"model": self.image_model, "prompt": prompt, "n": 1, "response_format": "b64_json"},
         )
-        image = await image_from_response(data, self.client)
+        image = await image_from_response(data, self.download_transport)
         cost = reported_cost(data.get("usage") or {})
         return ImageResult(
             image=image, cost_usd=self.pricing.usd_per_image if cost is None else cost
@@ -107,7 +118,13 @@ class XAIProvider(Provider):
             response = await self.client.post(path, json=body)
         except httpx.HTTPError as exc:
             raise ProviderError(f"request failed: {type(exc).__name__}") from exc
-        return parse_response(response)
+        try:
+            return parse_response(response)
+        except ProviderRefusal as exc:
+            # xAI bills a fee for a request its usage policy blocks before generating.
+            if exc.cost_usd is None:
+                exc.cost_usd = self.pricing.usd_per_refusal
+            raise
 
     async def aclose(self) -> None:
         await self.client.aclose()

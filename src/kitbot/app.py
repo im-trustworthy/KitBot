@@ -7,15 +7,17 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 import signal
 import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 from . import __version__
 from .adapters import build_adapter
 from .adapters.console import ConsoleAdapter
-from .config import PLATFORM_SECRETS, ConfigError, load_config, platform_status
+from .config import CHAT_ID, PLATFORMS, ConfigError, load_config, platform_status
 from .core.bot import Bot, Features
 from .core.limits import Limits
 from .core.memory import Memory, SqliteMemory
@@ -26,10 +28,17 @@ from .providers import ProviderError, build_provider
 log = logging.getLogger("kitbot")
 
 MIN_GROUPME_SECRET = 16
+ENV_FILE = ".env"
+SECRET_NAME = re.compile(r".*(_KEY|_TOKEN|_SECRET|_BOT_ID|_BOTS)$")
+
+
+def configured_persona(config: dict):
+    persona = load_persona(config.get("persona"))
+    return persona.renamed(config["name"]) if config.get("name") else persona
 
 
 def build_bot(config: dict) -> Bot:
-    persona = load_persona(config.get("persona"))
+    persona = configured_persona(config)
     provider = build_provider(config["provider"])
     feats = config.get("features") or {}
     turns = int(feats.get("memory_turns", 6))
@@ -121,13 +130,110 @@ def describe(exc: BaseException) -> str:
 
 
 def redact(text: str) -> str:
-    names = {n for group in PLATFORM_SECRETS.values() for n in group}
-    names |= {"GROUPME_BOT_ID", "GROUPME_ACCESS_TOKEN", "XAI_API_KEY"}
-    for name in names:
-        value = os.environ.get(name, "")
-        if len(value) >= 6:
-            text = text.replace(value, f"<{name}>")
+    """Replace the value of every secret-looking environment variable with its name."""
+    for name, value in os.environ.items():
+        if not SECRET_NAME.fullmatch(name):
+            continue
+        parts = [value]
+        if name == "GROUPME_BOTS":
+            parts += [p.partition(":")[2].strip() for p in value.split(",")]
+        for part in parts:
+            if len(part) >= 6:
+                text = text.replace(part, f"<{name}>")
     return text
+
+
+def env_file_warnings(path: str = ENV_FILE) -> list[str]:
+    """Warn about names set twice in .env, where the last line silently wins. Never shows
+    values, only whether the line that wins is empty."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    seen: dict[str, list[tuple[int, bool]]] = {}
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, _, value = line.removeprefix("export ").partition("=")
+        filled = bool(value.strip().strip("'\""))
+        seen.setdefault(name.strip(), []).append((number, filled))
+    warnings = []
+    for name, uses in seen.items():
+        if len(uses) < 2:
+            continue
+        where = ", ".join(str(n) for n, _ in uses)
+        last_line, last_filled = uses[-1]
+        if not last_filled and any(filled for _, filled in uses):
+            warnings.append(
+                f"{name} is in {path} more than once (lines {where}), and the last one "
+                f"(line {last_line}) is empty, so your value is ignored. Delete line {last_line}."
+            )
+        else:
+            warnings.append(
+                f"{name} is in {path} more than once (lines {where}); line {last_line} wins."
+            )
+    return warnings
+
+
+def config_warnings(config: dict, provider=None) -> list[str]:
+    warnings = []
+    lim = config.get("limits") or {}
+    cost_blind = (
+        provider.cost_blind
+        if provider is not None
+        else config["provider"].get("kind") == "openai_compat"
+        and not (
+            config["provider"].get("input_usd_per_mtok")
+            or config["provider"].get("output_usd_per_mtok")
+        )
+    )
+    if float(lim.get("daily_spend_usd") or 0) > 0 and cost_blind:
+        warnings.append(
+            "the daily spending cap can't see what this provider charges: set "
+            "provider.input_usd_per_mtok and output_usd_per_mtok in config.yaml (calls are "
+            "still counted if the provider reports their cost)"
+        )
+    if os.environ.get("GROUPME_BOTS") and os.environ.get("GROUPME_BOT_ID"):
+        warnings.append(
+            "GROUPME_BOTS is set, so GROUPME_BOT_ID is ignored: list every group in GROUPME_BOTS"
+        )
+    return warnings
+
+
+def cmd_allow(chat: str, path: str = ENV_FILE) -> int:
+    """Add one chat ID to KITBOT_ALLOWED_CHATS in .env without printing anything else in it."""
+    chat = chat.strip()
+    if chat == "*":
+        print("error: to allow every chat, edit KITBOT_ALLOWED_CHATS in .env yourself")
+        return 2
+    if not CHAT_ID.fullmatch(chat) or chat.split(":", 1)[0] not in PLATFORMS:
+        print(
+            f"error: '{chat}' isn't a chat ID. Give one ID as platform:id, such as "
+            "telegram:-1001234567890 (Kit logs it when someone talks to it in a new chat)."
+        )
+        return 2
+    env = Path(path)
+    if not env.exists():
+        print(f"error: no {path} here. Run this in the Kit folder (cp .env.example .env first).")
+        return 2
+    lines = env.read_text(encoding="utf-8").splitlines()
+    index = None
+    for i, line in enumerate(lines):
+        if line.strip().removeprefix("export ").split("=", 1)[0].strip() == "KITBOT_ALLOWED_CHATS":
+            index = i
+    if index is None:
+        lines.append(f"KITBOT_ALLOWED_CHATS={chat}")
+    else:
+        value = lines[index].split("=", 1)[1].strip().strip("'\"")
+        chats = [c.strip() for c in value.split(",") if c.strip()]
+        if chat in chats:
+            print(f"{chat} is already allowed. Restart Kit if it isn't answering there yet.")
+            return 0
+        lines[index] = "KITBOT_ALLOWED_CHATS=" + ",".join([*chats, chat])
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Allowed {chat} in {path}. Restart Kit to apply it.")
+    return 0
 
 
 def setup_logging(level: str) -> None:
@@ -151,7 +257,7 @@ def setup_logging(level: str) -> None:
 
 
 def cmd_check(config: dict) -> int:
-    persona = load_persona(config.get("persona"))
+    persona = configured_persona(config)
     provider = config["provider"]
     print(f"kitbot {__version__}")
     print(f"persona:   {persona.name} (triggers: {', '.join(persona.trigger_words)})")
@@ -166,10 +272,13 @@ def cmd_check(config: dict) -> int:
     lim = config["limits"]
     chats = lim.get("allowed_chats") or []
     print(f"allowlist: {', '.join(chats) if chats else 'empty (no group chats allowed yet)'}")
+    cap = float(lim["daily_spend_usd"])
     print(
         f"limits:    {lim['user_requests']} requests/user/{lim['per_seconds']}s, "
-        f"${float(lim['daily_spend_usd']):.2f}/day"
+        + (f"${cap:.2f}/day" if cap > 0 else "no daily spending cap")
     )
+    for warning in config_warnings(config):
+        print(f"warning:   {warning}")
     return 0
 
 
@@ -189,6 +298,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--direct", action="store_true", help="answer every line, as in a direct message"
     )
     sub.add_parser("check", help="show the loaded config and which platforms will start")
+    allow = sub.add_parser("allow", help="allow the bot to answer in a chat (edits .env)")
+    allow.add_argument("chat", help="the chat ID Kit logged, such as telegram:-1001234567890")
     sub.add_parser("personas", help="list the built-in personas")
     args = parser.parse_args(argv)
     if args.command is None:
@@ -197,11 +308,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_dotenv(".env")
+    load_dotenv(ENV_FILE)
     args = parse_args(argv)
+    for warning in env_file_warnings():
+        print(f"warning: {warning}", file=sys.stderr)
     if args.command == "personas":
         print("\n".join(builtin_persona_names()))
         return 0
+    if args.command == "allow":
+        return cmd_allow(args.chat)
     try:
         config = load_config(args.config)
     except ConfigError as exc:
@@ -238,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         if not names:
             print(
                 "No chat platform tokens found in .env. Add TELEGRAM_BOT_TOKEN (see README), "
-                "or run `kitbot console` to try the bot in this terminal.",
+                "or run `uv run kitbot console` to try the bot in this terminal.",
                 file=sys.stderr,
             )
             return 2
@@ -250,7 +365,15 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        adapters = [build_adapter(n, bot.handle, config["platforms"].get(n) or {}) for n in names]
+        try:
+            adapters = [
+                build_adapter(n, bot.handle, config["platforms"].get(n) or {}) for n in names
+            ]
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        for warning in config_warnings(config, bot.provider):
+            log.warning("%s", warning)
         chats = config["limits"].get("allowed_chats") or []
         log.info(
             "starting %s as %s; allowlist: %s",

@@ -5,9 +5,13 @@
 # own YAML file. Run `uv run kitbot personas` to list the built-ins.
 persona: default
 
+# Your bot's name. People call it by this name ("jarvis, what's up?"), and it introduces itself
+# with it. Leave it null to keep the persona's own name (Kit for the default persona).
+name: null
+
 provider:
   kind: xai                      # xai, or openai_compat for OpenAI, OpenRouter, Ollama, LM Studio...
-  model: grok-4.3                # model IDs change often: check https://docs.x.ai
+  model: grok-4.3                # model IDs change often: check https://docs.grok.com
   image_model: grok-imagine-image-2.0   # null turns images off; grok-imagine-image is cheaper
   api_key_env: XAI_API_KEY       # the .env variable that holds the API key
   base_url: null                 # required for openai_compat, e.g. https://openrouter.ai/api/v1
@@ -15,12 +19,15 @@ provider:
   max_tool_turns: 3              # xai: caps the search rounds behind one reply
   reasoning_effort: null         # xai: e.g. low; null leaves the model's default
   max_tokens_param: max_tokens   # openai_compat: some OpenAI models want max_completion_tokens
+  send_temperature: true         # openai_compat: false for models that reject a temperature
   # Prices used for the daily spend cap when the provider does not report the cost itself.
-  # xAI reports the billed cost, so these only matter for openai_compat.
+  # xAI reports the billed cost, so these only matter for openai_compat: leave them at 0 and
+  # the cap can't see what calls cost.
   input_usd_per_mtok: 0
   output_usd_per_mtok: 0
   usd_per_image: 0
   usd_per_search_call: 0
+  usd_per_refusal: 0.05          # xAI bills this for a request its usage policy blocks
 
 features:
   web_search: true               # let the model search the web (xai)
@@ -53,7 +60,7 @@ platforms:
     enabled: auto
     host: 0.0.0.0
     port: 8080                   # the PORT environment variable wins, as on Render
-    bots: {}                     # for several groups: {"<group_id>": "<bot_id>", ...}
+    # Several GroupMe groups: set GROUPME_BOTS in .env, not here (bot IDs are secrets).
 
 logging:
   level: INFO

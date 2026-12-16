@@ -1,13 +1,14 @@
 # Render Blueprint: New > Blueprint in the Render dashboard, then pick this repository.
 # It runs Kit as a Docker web service, which gives GroupMe a public callback URL; the health
 # check is /healthz. The free plan sleeps after 15 idle minutes and misses messages, so the
-# starter plan is used. To serve other chat apps from the same service, add their tokens
-# (TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN, SLACK_BOT_TOKEN, SLACK_APP_TOKEN) under Environment.
+# smallest paid instance (0.5c-512mb) is used. To serve other chat apps from the same service,
+# add their tokens (TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN, SLACK_BOT_TOKEN, SLACK_APP_TOKEN)
+# under Environment, and KITBOT_NAME to rename the bot.
 services:
   - type: web
     name: kitbot
     runtime: docker
-    plan: starter
+    plan: 0.5c-512mb
     healthCheckPath: /healthz
     envVars:
       - key: XAI_API_KEY

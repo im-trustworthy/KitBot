@@ -24,10 +24,13 @@ Settings are layered: `src/kitbot/defaults.yaml` (built-in), then an optional `c
 (see `config.example.yaml`), then environment variables from `.env` (see `.env.example`).
 
 - Secrets come only from environment variables: `XAI_API_KEY`, `TELEGRAM_BOT_TOKEN`,
-  `DISCORD_BOT_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `GROUPME_BOT_ID`,
+  `DISCORD_BOT_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `GROUPME_BOT_ID`, `GROUPME_BOTS`,
   `GROUPME_CALLBACK_SECRET`, `GROUPME_ACCESS_TOKEN`.
 - A platform starts when its secrets are set (`enabled: auto`).
 - `KITBOT_ALLOWED_CHATS` lists the chats the bot may answer in, as `platform:id`.
+- `KITBOT_NAME` (or `name` in `config.yaml`) renames the bot; it then answers to that name.
+  Personas write `{name}` in their system prompt so the rename reaches the model.
+- `config.yaml` may only use keys that exist in `defaults.yaml`; unknown keys are an error.
 
 ## Run
 
@@ -35,6 +38,7 @@ Settings are layered: `src/kitbot/defaults.yaml` (built-in), then an optional `c
 uv run kitbot              # every platform whose tokens are set
 uv run kitbot console      # local REPL that behaves like a group chat (--direct: no trigger word)
 uv run kitbot check        # print the effective config and platform status, never secrets
+uv run kitbot allow telegram:-100123   # add one chat to KITBOT_ALLOWED_CHATS in .env
 uv run kitbot run --only telegram,discord
 ```
 
@@ -51,14 +55,17 @@ person must act (*(Browser)*, *(Telegram app)*, *(Edit .env)*...), and most end 
   without showing values.
 - Prove the xAI key first: `printf 'say hi\nexit\n' | uv run kitbot console --direct`.
 - Run `uv run kitbot` in the background and read its log. After the person says `kit hello` in
-  their group, the log prints `ignoring chat not on the allowlist: <id>`; put that ID in
-  `KITBOT_ALLOWED_CHATS` in `.env` and restart Kit.
+  their group, the log prints `ignoring chat not on the allowlist: <id>`; run
+  `uv run kitbot allow <id>` with that first ID and restart Kit. (On Discord and Slack the line
+  also names the server or workspace in parentheses; allow that instead only if the person
+  wants every channel.)
+- If the person wants another name for the bot, set `KITBOT_NAME` in `.env`.
 - Never set `KITBOT_ALLOWED_CHATS=*` or raise the spend cap unless the person asks.
 
 The shortest path, on Telegram: `uv sync`, `cp .env.example .env`, the person adds
 `XAI_API_KEY` and a `TELEGRAM_BOT_TOKEN` from @BotFather (with `/setprivacy` set to Disable),
 run `uv run kitbot`, the person adds the bot to a group and says `kit hello`, you add the
-logged ID to `KITBOT_ALLOWED_CHATS` and restart. Full steps: `docs/platforms/telegram.md`.
+logged ID with `uv run kitbot allow <id>` and restart. Full steps: `docs/platforms/telegram.md`.
 
 ## Test and lint
 
@@ -68,6 +75,10 @@ uv run ruff check .
 uv run ruff format --check .
 python3 scripts/sweep.py   # publish sweep; must report clean before any commit
 ```
+
+The git hooks and the publish sweep's private term list are for maintainers. Contributors
+without that list can skip `git config core.hooksPath`; CI runs the same checks on every pull
+request.
 
 CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 to 3.13.
 `.github/workflows/sweep.yml` runs the publish sweep and a secret scan.

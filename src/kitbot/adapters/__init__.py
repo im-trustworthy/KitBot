@@ -32,6 +32,7 @@ def build_adapter(name: str, handler: Handler, settings: dict) -> Adapter:
             callback_secret=env["GROUPME_CALLBACK_SECRET"],
             default_bot_id=env.get("GROUPME_BOT_ID") or None,
             access_token=env.get("GROUPME_ACCESS_TOKEN") or None,
+            bots=GroupMeAdapter.parse_bots(env.get("GROUPME_BOTS", "")),
         )
     raise ValueError(f"unknown platform '{name}'")
 

@@ -161,3 +161,34 @@ def test_split_text():
     assert pieces == ["x" * 10, "x" * 10, "x" * 5]
     long = "word " * 100
     assert all(len(p) <= 40 for p in split_text(long, 40))
+
+
+def test_persona_can_be_renamed():
+    persona = load_persona("default").renamed("  Big   Al ")
+    assert persona.name == "Big Al"
+    assert persona.trigger_words == ("big al",)
+    assert persona.prompt.startswith("You are Big Al,")
+    with pytest.raises(PersonaError):
+        load_persona("default").renamed("<script>")
+
+
+def test_limits_reserve_and_settle():
+    limits = Limits(daily_spend_usd=0.15)
+    held = [limits.reserve("chat") for _ in range(4)]
+    assert held == [0.05, 0.05, 0.05, None]
+    for amount in held[:3]:
+        limits.settle(amount, "chat", 0.004)
+    assert limits.spent_today == pytest.approx(0.012)
+    assert limits.estimate("chat") == 0.004
+    assert limits.reserve("chat") == 0.004
+
+
+def test_sqlite_memory_keeps_the_newest_even_if_the_clock_steps_back(tmp_path, monkeypatch):
+    path = tmp_path / "m.db"
+    memory = SqliteMemory(path, max_turns=2)
+    for i, at in enumerate([100.0, 50.0, 10.0]):
+        monkeypatch.setattr("kitbot.core.memory.time.time", lambda at=at: at)
+        memory.add("c", Exchange("Sam", f"q{i}", f"a{i}"))
+    monkeypatch.undo()
+    assert [e.user_text for e in memory.history("c")] == ["q1", "q2"]
+    assert path.stat().st_mode & 0o777 == 0o600

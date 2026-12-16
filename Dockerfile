@@ -1,6 +1,6 @@
-FROM python:3.12-slim
+FROM python:3.12.16-slim
 
-COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.16 /uv /bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -16,7 +16,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev
 
-RUN useradd --create-home --uid 10001 kit && chown -R kit /app
+# The code stays owned by root; Kit can write only to /app/data (memory, if you turn it on).
+RUN useradd --create-home --uid 10001 kit && mkdir /app/data && chown kit /app/data
 USER kit
 
 ENV PATH="/app/.venv/bin:$PATH"

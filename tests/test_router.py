@@ -108,3 +108,34 @@ def test_multiple_trigger_words():
     router = Router(Persona("Quizzy", ("quiz", "quizzy"), "x"))
     assert router.route(message("quizzy, a question about space")).text == "a question about space"
     assert router.route(message("quiz me")).text == "me"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kit-Kat or Twix?",
+        "Kit's flight lands at 6",
+        "kit.com is down",
+        "kitchen is closed",
+        "the kit is in the car",
+    ],
+)
+def test_lookalikes_never_trigger(router, text):
+    assert router.route(message(text)) is None
+
+
+@pytest.mark.parametrize(
+    "text, command, rest",
+    [
+        ("kit draw up a plan for Friday", CHAT, "draw up a plan for Friday"),
+        ("kit picture this: a beach", CHAT, "picture this: a beach"),
+        ("kit picture of a beach", IMAGE, "a beach"),
+        ("kit draw a red bicycle", IMAGE, "a red bicycle"),
+        ("kit image\na cat", IMAGE, "a cat"),
+        ("kit,what's up", CHAT, "what's up"),
+        ("kit... you there", CHAT, "you there"),
+    ],
+)
+def test_image_words_and_separators(router, text, command, rest):
+    route = router.route(message(text))
+    assert (route.command, route.text) == (command, rest)

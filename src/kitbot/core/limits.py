@@ -11,6 +11,14 @@ from .message import IncomingMessage
 
 ALWAYS_ALLOWED_PLATFORMS = {"console"}
 
+# What a call is assumed to cost until Kit has seen a real one. After that, a call holds back
+# the most expensive of the recent calls of its kind. A reservation only lasts while its call
+# is running, so a high first guess costs little; a low one would let a burst of requests
+# overshoot the cap.
+FIRST_ESTIMATE_USD = {"chat": 0.05, "image": 0.10}
+RECENT_CALLS = 20
+EPSILON = 1e-9
+
 
 class Limits:
     def __init__(
@@ -31,6 +39,8 @@ class Limits:
         self._requests: dict[str, deque[float]] = defaultdict(deque)
         self._day = self._today()
         self._spent = 0.0
+        self._reserved = 0.0
+        self._recent: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=RECENT_CALLS))
 
     def chat_allowed(self, msg: IncomingMessage) -> bool:
         if self.allow_all or msg.platform in ALWAYS_ALLOWED_PLATFORMS:
@@ -58,7 +68,28 @@ class Limits:
 
     def budget_left(self) -> bool:
         self._roll_day()
-        return self.daily_spend_usd <= 0 or self._spent < self.daily_spend_usd
+        committed = self._spent + self._reserved
+        return self.daily_spend_usd <= 0 or committed < self.daily_spend_usd - EPSILON
+
+    def reserve(self, kind: str) -> float | None:
+        """Hold back the expected cost of one call. Returns the amount held, or None if the
+        daily cap leaves no room. Pass the amount to ``settle`` when the call ends."""
+        if not self.budget_left():
+            return None
+        amount = self.estimate(kind)
+        self._reserved += amount
+        return amount
+
+    def settle(self, reserved: float, kind: str, usd: float | None) -> None:
+        """Release a reservation and record what the call really cost."""
+        self._reserved = max(0.0, self._reserved - reserved)
+        self.record_spend(usd)
+        if usd is not None:
+            self._recent[kind].append(usd)
+
+    def estimate(self, kind: str) -> float:
+        recent = self._recent.get(kind)
+        return max(recent) if recent else FIRST_ESTIMATE_USD.get(kind, 0.05)
 
     def record_spend(self, usd: float | None) -> None:
         self._roll_day()

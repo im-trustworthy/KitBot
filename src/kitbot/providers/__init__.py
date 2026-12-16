@@ -42,6 +42,7 @@ def build_provider(cfg: dict) -> Provider:
         output_usd_per_mtok=float(cfg.get("output_usd_per_mtok") or 0),
         usd_per_image=float(cfg.get("usd_per_image") or 0),
         usd_per_search_call=float(cfg.get("usd_per_search_call") or 0),
+        usd_per_refusal=float(cfg.get("usd_per_refusal") or 0),
     )
     common = {
         "model": cfg["model"],
@@ -66,5 +67,6 @@ def build_provider(cfg: dict) -> Provider:
             **common,
             base_url=cfg["base_url"],
             max_tokens_param=cfg.get("max_tokens_param") or "max_tokens",
+            send_temperature=cfg.get("send_temperature", True) is not False,
         )
     raise ProviderError(f"unknown provider kind '{kind}' (use xai or openai_compat)")

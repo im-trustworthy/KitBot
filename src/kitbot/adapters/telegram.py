@@ -26,6 +26,10 @@ COMMAND_RE = re.compile(r"^/\w+@(\w+)")
 CAPTION_LIMIT = 1024
 
 
+# New messages only: an edit to "kit ..." must not get a second, billed answer.
+NEW_MESSAGES = (filters.TEXT | filters.CAPTION) & filters.UpdateType.MESSAGE
+
+
 class TelegramAdapter(Adapter):
     platform = "telegram"
     max_message_chars = 4096
@@ -37,7 +41,7 @@ class TelegramAdapter(Adapter):
 
     async def run(self) -> None:
         self.app = Application.builder().token(self.token).concurrent_updates(True).build()
-        self.app.add_handler(MessageHandler(filters.TEXT | filters.CAPTION, self._on_message))
+        self.app.add_handler(MessageHandler(NEW_MESSAGES, self._on_message))
         async with self.app:
             await self.app.start()
             await self.app.updater.start_polling(drop_pending_updates=True)

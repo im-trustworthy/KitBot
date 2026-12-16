@@ -25,7 +25,14 @@ def parse_response(response: httpx.Response) -> dict:
     return data
 
 
-async def image_from_response(data: dict, client: httpx.AsyncClient) -> Image:
+async def image_from_response(
+    data: dict, transport: httpx.AsyncBaseTransport | None = None
+) -> Image:
+    """Read the first image from an image API response.
+
+    A URL is downloaded with a fresh client that has no Authorization header, because image URLs
+    often point at a CDN or storage host that must never see the provider's API key.
+    """
     try:
         item = data["data"][0]
     except (KeyError, IndexError, TypeError) as exc:
@@ -36,9 +43,14 @@ async def image_from_response(data: dict, client: httpx.AsyncClient) -> Image:
     url = item.get("url")
     if not url:
         raise ProviderError("image response had neither b64_json nor url")
+    if not str(url).startswith("https://"):
+        return Image(url=url, mime_type=mime)
     try:
-        download = await client.get(url)
-        download.raise_for_status()
+        async with httpx.AsyncClient(
+            timeout=30, follow_redirects=True, transport=transport
+        ) as plain:
+            download = await plain.get(url)
+            download.raise_for_status()
     except httpx.HTTPError:
         return Image(url=url, mime_type=mime)
     content_type = download.headers.get("content-type", mime).split(";")[0]

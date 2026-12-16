@@ -188,12 +188,25 @@ async def test_image_url_is_downloaded():
             return httpx.Response(200, json={"data": [{"url": "https://cdn.test/x.jpg"}]})
         return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
 
+    downloads = []
+
+    def cdn(req):
+        downloads.append(req)
+        return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+
     provider = XAIProvider(
-        model="m", image_model="i", pricing=Pricing(usd_per_image=0.02), client=mock_client(handler)
+        model="m",
+        image_model="i",
+        api_key="xai-secret",
+        pricing=Pricing(usd_per_image=0.02),
+        client=mock_client(handler),
+        download_transport=httpx.MockTransport(cdn),
     )
     result = await provider.image("a dog")
     assert result.image.data == PNG
     assert result.cost_usd == 0.02
+    assert downloads[0].url.host == "cdn.test"
+    assert "authorization" not in downloads[0].headers
 
 
 def test_read_output_ignores_non_message_items():
@@ -277,3 +290,97 @@ def test_build_openai_compat_needs_base_url():
     )
     assert isinstance(provider, OpenAICompatProvider)
     assert not provider.supports_images
+
+
+async def test_xai_turns_off_inline_citations_and_strips_any_left():
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": "It is sunny.[[1]](https://w.test/a) Warm too. [[2]](https://w.test/b)",
+                            }
+                        ],
+                    }
+                ],
+                "usage": {"cost_in_usd_ticks": 10_000_000},
+            },
+        )
+
+    provider = XAIProvider(model="m", client=mock_client(handler))
+    result = await provider.chat(request(web_search=True))
+    assert seen["include"] == ["no_inline_citations"]
+    assert result.text == "It is sunny. Warm too."
+
+
+async def test_xai_blocked_request_is_charged_the_refusal_fee():
+    def handler(req):
+        return httpx.Response(403, json={"error": "Content violates usage guidelines"})
+
+    provider = XAIProvider(
+        model="m", pricing=Pricing(usd_per_refusal=0.05), client=mock_client(handler)
+    )
+    with pytest.raises(ProviderRefusal) as caught:
+        await provider.chat(request())
+    assert caught.value.cost_usd == 0.05
+
+
+async def test_xai_empty_reply_still_reports_its_cost():
+    def handler(req):
+        return httpx.Response(
+            200,
+            json={
+                "output": [],
+                "status": "incomplete",
+                "usage": {"cost_in_usd_ticks": 900_000_000},
+            },
+        )
+
+    provider = XAIProvider(model="m", client=mock_client(handler))
+    with pytest.raises(ProviderError) as caught:
+        await provider.chat(request())
+    assert caught.value.cost_usd == pytest.approx(0.09)
+
+
+async def test_openai_compat_empty_reply_is_an_error():
+    def handler(req):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": None}, "finish_reason": "length"}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 200, "cost": 0.003},
+            },
+        )
+
+    provider = OpenAICompatProvider(model="m", client=mock_client(handler))
+    with pytest.raises(ProviderError, match="finish_reason=length") as caught:
+        await provider.chat(request())
+    assert caught.value.cost_usd == 0.003
+
+
+async def test_openai_compat_can_leave_out_temperature_and_uses_reported_cost():
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0.0004},
+            },
+        )
+
+    provider = OpenAICompatProvider(model="m", send_temperature=False, client=mock_client(handler))
+    result = await provider.chat(request())
+    assert "temperature" not in seen
+    assert result.cost_usd == 0.0004
+    assert provider.cost_blind

@@ -97,8 +97,16 @@ def test_platform_status(tmp_path, monkeypatch):
     config = load_config(environ={})
     env = {"TELEGRAM_BOT_TOKEN": "t", "SLACK_BOT_TOKEN": "b", "GROUPME_CALLBACK_SECRET": "s" * 20}
     status = platform_status(config, env)
-    assert status == {"telegram": "on", "discord": "off", "slack": "off", "groupme": "off"}
+    assert status == {
+        "telegram": "on",
+        "discord": "off",
+        "slack": "missing SLACK_APP_TOKEN",
+        "groupme": "missing GROUPME_BOT_ID",
+    }
     env["GROUPME_BOT_ID"] = "bot"
+    assert platform_status(config, env)["groupme"] == "on"
+    del env["GROUPME_BOT_ID"]
+    env["GROUPME_BOTS"] = "1:a"
     assert platform_status(config, env)["groupme"] == "on"
     config["platforms"]["discord"]["enabled"] = True
     assert platform_status(config, env)["discord"] == "missing DISCORD_BOT_TOKEN"
@@ -168,3 +176,111 @@ def test_adapter_errors_never_show_secrets(monkeypatch):
     assert "very-secret" not in text
     assert "<TELEGRAM_BOT_TOKEN>" in text
     assert "check the token" in text
+
+
+def write_config(tmp_path, monkeypatch, text: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text(text)
+
+
+def test_unknown_setting_is_an_error_with_a_suggestion(tmp_path, monkeypatch):
+    write_config(tmp_path, monkeypatch, "limit:\n  daily_spend_usd: 0.5\n")
+    with pytest.raises(ConfigError, match="did you mean limits"):
+        load_config(environ={})
+
+
+def test_empty_section_keeps_the_defaults(tmp_path, monkeypatch):
+    write_config(tmp_path, monkeypatch, "limits:\nlogging:\nplatforms:\n  telegram:\n")
+    config = load_config(environ={})
+    assert config["limits"]["daily_spend_usd"] == 2.0
+    assert config["platforms"]["telegram"]["enabled"] == "auto"
+
+
+def test_settings_must_have_the_right_type(tmp_path, monkeypatch):
+    write_config(tmp_path, monkeypatch, "limits:\n  user_requests: five\n")
+    with pytest.raises(ConfigError, match="must be a number"):
+        load_config(environ={})
+    write_config(tmp_path, monkeypatch, "features:\n  images: sometimes\n")
+    with pytest.raises(ConfigError, match="true or false"):
+        load_config(environ={})
+
+
+def test_groupme_bot_ids_are_not_read_from_config_yaml(tmp_path, monkeypatch):
+    write_config(tmp_path, monkeypatch, "platforms:\n  groupme:\n    bots: {'1': 'a'}\n")
+    with pytest.raises(ConfigError, match="GROUPME_BOTS"):
+        load_config(environ={})
+
+
+@pytest.mark.parametrize(
+    "value", ["discord:1 or discord:2", "-1001234567890", "fax:123", "telegram:"]
+)
+def test_allowed_chats_must_be_single_ids(tmp_path, monkeypatch, value):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ConfigError, match="allowed chat"):
+        load_config(environ={"KITBOT_ALLOWED_CHATS": value})
+
+
+def test_name_setting(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("XAI_API_KEY", "k")
+    monkeypatch.setenv("KITBOT_NAME", "Jarvis")
+    bot = build_bot(load_config())
+    assert bot.persona.name == "Jarvis"
+    assert bot.persona.trigger_words == ("jarvis",)
+    assert main(["check"]) == 0
+    assert "Jarvis (triggers: jarvis)" in capsys.readouterr().out
+    with pytest.raises(ConfigError, match="won't work"):
+        load_config(environ={"KITBOT_NAME": "42!"})
+
+
+def test_env_file_warns_when_an_empty_line_hides_a_value(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("XAI_API_KEY=xai-real\n\nXAI_API_KEY=\n")
+    from kitbot.app import env_file_warnings
+
+    (warning,) = env_file_warnings()
+    assert "XAI_API_KEY" in warning and "line 3" in warning and "ignored" in warning
+    assert "xai-real" not in warning
+
+
+def test_allow_command_edits_only_the_allowlist(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    env = tmp_path / ".env"
+    env.write_text("XAI_API_KEY=xai-secret\nKITBOT_ALLOWED_CHATS=telegram:-100\n")
+    assert main(["allow", "discord:123"]) == 0
+    assert env.read_text() == (
+        "XAI_API_KEY=xai-secret\nKITBOT_ALLOWED_CHATS=telegram:-100,discord:123\n"
+    )
+    out = capsys.readouterr().out
+    assert "xai-secret" not in out
+    assert main(["allow", "discord:1 or discord:2"]) == 2
+    assert main(["allow", "*"]) == 2
+
+
+def test_cost_blind_provider_warns(tmp_path, monkeypatch, capsys):
+    write_config(
+        tmp_path,
+        monkeypatch,
+        "provider:\n  kind: openai_compat\n  model: m\n  base_url: http://localhost:1/v1\n",
+    )
+    assert main(["check"]) == 0
+    assert "can't see what this provider charges" in capsys.readouterr().out
+
+
+def test_custom_api_key_env_is_redacted(monkeypatch):
+    from kitbot.app import redact
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-secret-value")
+    monkeypatch.setenv("GROUPME_BOTS", "1:botsecret123,2:othersecret456")
+    text = redact("failed with sk-or-secret-value for botsecret123")
+    assert text == "failed with <OPENROUTER_API_KEY> for <GROUPME_BOTS>"
+
+
+def test_providers_import_on_their_own():
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-c", "import kitbot.providers"], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
