@@ -131,6 +131,7 @@ src/kitbot/
   modules/             optional add-ons; music_links.py replies to song links with song.link
   personas/            built-in persona YAML files (default.yaml, examples/)
 tests/                 pytest suite; conftest.py has FakeProvider and message()
+                       fake_telegram.py: a stand-in Telegram Bot API server, for end-to-end tests
 docs/setup.md          setup hub: requirements, agent rules, dashboard, common problems
 docs/hosting.md        running Kit on this computer, on Render, or on any Docker host
 docs/mcp.md            connecting Kit to an AI app over MCP

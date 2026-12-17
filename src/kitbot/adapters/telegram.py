@@ -72,7 +72,12 @@ class TelegramAdapter(Adapter):
         self.app: Application | None = None
 
     async def run(self) -> None:
-        self.app = Application.builder().token(self.token).concurrent_updates(True).build()
+        builder = Application.builder().token(self.token).concurrent_updates(True)
+        api_url = str(self.settings.get("api_url") or "").rstrip("/")
+        if api_url:
+            # A self-hosted Bot API server serves the same paths as Telegram's own.
+            builder = builder.base_url(f"{api_url}/bot").base_file_url(f"{api_url}/file/bot")
+        self.app = builder.build()
         self.app.add_handler(MessageHandler(NEW_MESSAGES, self._on_message))
         async with self.app:
             await self.app.start()

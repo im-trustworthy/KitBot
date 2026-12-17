@@ -60,6 +60,7 @@ limits:
 platforms:
   telegram:
     enabled: auto                # auto starts it when its token is set
+    api_url: null                # a self-hosted Bot API server; empty: Telegram's own
   discord:
     enabled: auto
     message_content: true        # false: @mentions only, no portal intent needed

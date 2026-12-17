@@ -69,6 +69,7 @@ platforms:
   # enabled: auto starts a platform when its tokens are in .env; true or false force it.
   telegram:
     enabled: auto
+    # api_url: http://localhost:8081   # your own Bot API server (telegram-bot-api), if you run one
   discord:
     enabled: auto
     message_content: true        # false if you only want @mentions (no portal intent needed)
