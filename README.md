@@ -1,4 +1,9 @@
-# Kit
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img alt="Kit" src="docs/images/logo-light.svg" width="240">
+  </picture>
+</h1>
 
 **Give your group chat its own AI. One bot, any chat app, your persona, your keys.**
 
