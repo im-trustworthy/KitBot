@@ -85,8 +85,8 @@ async def test_every_tool_is_offered_and_reads_are_marked(home):  # noqa: F811
 async def test_status_says_what_is_set_without_any_secret(home):  # noqa: F811
     async with connect() as kit:
         status = await call(kit, "get_status")
-        assert status["name"] == "Elmo"
-        assert status["trigger_word"] == "elmo"
+        assert status["name"] == "Wren"
+        assert status["trigger_word"] == "wren"
         assert status["keys_set"]["XAI_API_KEY"] is True
         assert status["keys_set"]["TELEGRAM_BOT_TOKEN"] is False
         assert status["chat_apps"]["discord"]
@@ -225,7 +225,7 @@ async def test_ask_bot_answers_with_saved_settings(home, fake):  # noqa: F811
         await call(kit, "set_personality", instructions="You are {name}. Answer in one word.")
         out = await call(kit, "ask_bot", message="hi")
         assert out["text"] == "sup"
-        assert fake.requests[0].system.startswith("You are Elmo. Answer in one word.")
+        assert fake.requests[0].system.startswith("You are Wren. Answer in one word.")
 
 
 async def test_ask_bot_shows_and_saves_a_picture(fake, home):  # noqa: F811

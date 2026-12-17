@@ -29,6 +29,12 @@ dependencies = [
     "uvicorn>=0.32",
 ]
 
+[project.urls]
+Homepage = "https://github.com/im-trustworthy/KitBot"
+Documentation = "https://github.com/im-trustworthy/KitBot/blob/main/docs/setup.md"
+Issues = "https://github.com/im-trustworthy/KitBot/issues"
+Source = "https://github.com/im-trustworthy/KitBot"
+
 [project.scripts]
 kitbot = "kitbot.app:main"
 

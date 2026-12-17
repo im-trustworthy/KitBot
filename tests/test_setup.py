@@ -334,13 +334,13 @@ async def test_one_empty_enter_does_not_skip_a_token(tmp_path):
 
 async def test_a_yes_or_no_answer_is_not_taken_as_the_name(tmp_path):
     env = tmp_path / ".env"
-    env.write_text(f"XAI_API_KEY={KEY}\nKITBOT_NAME=Elmo\n")
-    environ = {"XAI_API_KEY": KEY, "KITBOT_NAME": "Elmo"}
-    # personality, "n" meant for a later question, then Enter to keep Elmo, no test message,
+    env.write_text(f"XAI_API_KEY={KEY}\nKITBOT_NAME=Wren\n")
+    environ = {"XAI_API_KEY": KEY, "KITBOT_NAME": "Wren"}
+    # personality, "n" meant for a later question, then Enter to keep Wren, no test message,
     # Telegram, no token (Enter twice), keep the cap
     ui = ScriptedUI(answers=["", "n", "", "n", "", "", "", ""])
     wizard = Wizard(ui, env_path=env, environ=environ, http=client(services))
     assert await wizard.run() == 0
     assert "yes-or-no question" in ui.text
-    assert dotenv_values(env)["KITBOT_NAME"] == "Elmo"
+    assert dotenv_values(env)["KITBOT_NAME"] == "Wren"
     assert ui.answers == []

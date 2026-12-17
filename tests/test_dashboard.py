@@ -30,9 +30,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for name in ("KITBOT_NAME", "KITBOT_ALLOWED_CHATS", "PORT", "RENDER_API_KEY", "RENDER_SERVICE"):
         monkeypatch.delenv(name, raising=False)
-    (tmp_path / ".env").write_text("XAI_API_KEY=test-key\nKITBOT_NAME=Elmo\n")
+    (tmp_path / ".env").write_text("XAI_API_KEY=test-key\nKITBOT_NAME=Wren\n")
     monkeypatch.setenv("XAI_API_KEY", "test-key")
-    monkeypatch.setenv("KITBOT_NAME", "Elmo")
+    monkeypatch.setenv("KITBOT_NAME", "Wren")
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "discord-test-token")
     return tmp_path
 
@@ -71,7 +71,7 @@ async def test_other_hosts_are_refused(dash):
 
 async def test_state_shows_settings_but_never_secrets(client):
     state = (await client.get("/api/state")).json()
-    assert state["settings"]["name"] == "Elmo"
+    assert state["settings"]["name"] == "Wren"
     assert "{name}" in state["settings"]["personality"]["system_prompt"]
     assert state["secrets"]["XAI_API_KEY"] is True
     assert state["secrets"]["TELEGRAM_BOT_TOKEN"] is False
@@ -132,7 +132,7 @@ async def test_test_chat_uses_unsaved_settings(client, dash, monkeypatch):
     settings["personality"]["system_prompt"] = "You are {name}. Answer in one word."
     response = await client.post("/api/test", json={"settings": settings, "text": "hi"})
     assert response.json()["text"] == "sup"
-    assert fake.requests[0].system.startswith("You are Elmo. Answer in one word.")
+    assert fake.requests[0].system.startswith("You are Wren. Answer in one word.")
 
 
 async def test_test_chat_can_send_a_picture(client, monkeypatch):
@@ -154,8 +154,8 @@ async def test_host_env_has_settings_and_secrets(client):
     lines = dict(line.split("=", 1) for line in body["block"].splitlines())
     assert lines["XAI_API_KEY"] == "test-key"
     assert lines["DISCORD_BOT_TOKEN"] == "discord-test-token"
-    assert lines["KITBOT_NAME"] == "Elmo"
-    assert parse_settings(lines["KITBOT_SETTINGS"], "test") == {"name": "Elmo"}
+    assert lines["KITBOT_NAME"] == "Wren"
+    assert parse_settings(lines["KITBOT_SETTINGS"], "test") == {"name": "Wren"}
 
 
 # Hosting ------------------------------------------------------------------------------------
