@@ -17,8 +17,8 @@
   else is ignored and nothing is logged. It works only in chats you approve, with a per-person
   rate limit and a daily spending cap (default $2).
 - **Your keys, your rules.** It runs on your computer or any host with your own xAI key, or
-  another AI provider. A dashboard on your computer sets its personality, abilities and limits,
-  tries changes in a test chat, and sends them to your host with one button.
+  another AI provider. A dashboard on your computer, or your AI app (Claude, Cursor...), sets
+  its personality, abilities and limits, tries changes, and sends them to your host.
 
 ```
 Sam:  kit, settle this: is a hot dog a sandwich?
@@ -145,6 +145,13 @@ about your bot:
   [Hosting](#hosting)).
 
 Only your computer can open the dashboard, and only with the link it prints.
+
+### From your AI app
+
+Kit also plugs into AI apps that support MCP, such as Claude and Cursor. Then you can ask the
+app to rename your bot, make it more sarcastic, switch models, save a key, try a question on
+it, start it, or open the dashboard. `uv run kitbot mcp --show-config` prints what to add to
+the app; [docs/mcp.md](docs/mcp.md) has the steps and every tool.
 
 ## Talking to Kit
 

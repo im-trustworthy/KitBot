@@ -115,6 +115,9 @@ if the dashboard started it.
 Agents: the dashboard is for the person. Tell them the command; settings changes you make
 yourself go in `config.yaml`, following `config.example.yaml`.
 
+People who use an AI app such as Claude or Cursor can tune and run Kit from it instead:
+[mcp.md](mcp.md) connects it.
+
 ## Keep Kit running
 
 Kit answers only while it runs. Leaving the terminal open is fine for trying it out; to keep

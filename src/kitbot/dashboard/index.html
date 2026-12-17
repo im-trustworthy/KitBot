@@ -350,6 +350,7 @@ function render() {
   });
   const topp = s.personality.top_p;
   $("topp-default").checked = topp == null; $("topp").value = topp ?? 0.95;
+  shownPersona = s.persona;
   $("service").value = state.render_service || "";
   renderKeys(); renderStatus(); notes(); dirty = false; $("savebtn").disabled = true;
   $("spent").textContent = spentText(state.test_spent_today);
@@ -384,6 +385,26 @@ function notes() {
 }
 
 function markDirty() { dirty = true; $("savebtn").disabled = false; notes(); }
+
+let shownPersona = null;
+function switchPersona() {
+  // Fields still showing the old persona's own values take the new persona's.
+  const all = state.persona_values || {};
+  const was = all[shownPersona], now = all[$("persona").value];
+  shownPersona = $("persona").value;
+  if (!was || !now) return;
+  const same = (a, b) => a === b || (a == null && b == null) || (typeof b === "number" && +a === b);
+  if ($("name").value.trim() === "" || $("name").value.trim() === was.name) $("name").value = now.name;
+  document.querySelectorAll('[data-key^="personality."]').forEach((el) => {
+    const key = el.dataset.key.split(".")[1];
+    if (el.type === "checkbox") { if (el.checked === !!was[key]) el.checked = !!now[key]; }
+    else if (same(el.value, was[key])) el.value = now[key] ?? "";
+  });
+  const defOld = was.top_p == null, defNow = now.top_p == null;
+  if ($("topp-default").checked === defOld && (defOld || +$("topp").value === was.top_p)) {
+    $("topp-default").checked = defNow; $("topp").value = now.top_p ?? 0.95;
+  }
+}
 
 function renderKeys() {
   const box = $("keys"); box.replaceChildren();
@@ -501,6 +522,7 @@ async function hostEnv() {
 }
 
 document.addEventListener("input", (e) => { if (e.target.closest("main .col:first-child") && !e.target.dataset.secret) markDirty(); });
+$("persona").addEventListener("change", switchPersona);
 document.addEventListener("change", (e) => { if (e.target.closest("main .col:first-child") && !e.target.dataset.secret) markDirty(); });
 $("savebtn").onclick = save;
 $("runbtn").onclick = toggleRun;

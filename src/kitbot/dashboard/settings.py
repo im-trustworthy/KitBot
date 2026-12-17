@@ -143,7 +143,11 @@ class SettingsStore:
         """Check and save the settings. Returns where each change went, for the log."""
         draft = pick(draft or {})
         self.candidate(draft)
-        persona = load_persona(get(draft, ("persona",)) or load_config(self.explicit)["persona"])
+        was = load_config(self.explicit)["persona"]
+        persona = load_persona(get(draft, ("persona",)) or was)
+        # When the persona changes, values still equal to the old persona's own follow the
+        # new one: they came from the old persona, not from the person.
+        old = load_persona(was) if get(draft, ("persona",)) not in (None, was) else persona
         on_file = read_env(self.env_path)
         path = self.config_path
         raw = {}
@@ -156,9 +160,12 @@ class SettingsStore:
                 continue
             value = get(draft, keys)
             # Keep the persona's own value as "empty", so changing persona later changes it.
-            if keys[0] == "personality" and value == getattr(persona, keys[1]):
+            if keys[0] == "personality" and value in (
+                getattr(persona, keys[1]),
+                getattr(old, keys[1]),
+            ):
                 value = None
-            if keys == ("name",) and value == persona.name:
+            if keys == ("name",) and value in (persona.name, old.name):
                 value = None
             # Leave Kit's own defaults out, so a newer Kit's defaults (models, say) still apply.
             if value == get(built_in, keys):
@@ -170,7 +177,9 @@ class SettingsStore:
                 _drop(raw, keys)
             else:
                 put(raw, keys, value)
-        text = HEADER + yaml.dump(raw, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
+        text = HEADER
+        if raw:
+            text += yaml.dump(raw, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
         tmp = path.with_name(path.name + ".saving")
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, path)

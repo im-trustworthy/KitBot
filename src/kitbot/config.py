@@ -145,20 +145,28 @@ def find_config_file(explicit: str | None = None) -> Path | None:
     return local if local.exists() else None
 
 
+BASE64_TEXT = re.compile(r"[A-Za-z0-9+/=\s]+")
+
+
 def parse_settings(text: str, source: str) -> dict:
     """Read a config.yaml's worth of settings from YAML, JSON or base64-encoded YAML."""
     text = text.strip()
-    if text and ":" not in text:
-        # A YAML or JSON mapping always has a colon; base64 never does.
+    if text and BASE64_TEXT.fullmatch(text):
+        # A YAML or JSON mapping has a colon, braces or comments; base64 has none of those.
         try:
             text = base64.b64decode(text, validate=True).decode("utf-8")
         except (binascii.Error, UnicodeDecodeError) as exc:
             raise ConfigError(f"{source}: expected YAML, JSON or base64") from exc
+    unclear = ConfigError(f"{source}: expected YAML, JSON or base64")
     try:
         data = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
+        if ":" not in text:
+            raise unclear from None
         raise ConfigError(f"{source}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
+        if ":" not in text:
+            raise unclear
         raise ConfigError(f"{source}: expected a mapping at the top level")
     try:
         check_keys(data, defaults())

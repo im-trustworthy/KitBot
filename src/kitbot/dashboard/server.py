@@ -41,7 +41,7 @@ from ..core.bot import Bot, Features
 from ..core.limits import Limits
 from ..core.memory import Memory
 from ..core.message import Image, IncomingMessage, Picture
-from ..core.persona import PersonaError, load_persona
+from ..core.persona import TUNABLE, PersonaError, load_persona
 from ..providers import ProviderError, build_provider
 from .settings import SettingsStore, persona_choices
 
@@ -244,6 +244,7 @@ class Dashboard:
             "settings": settings,
             "personas": persona_choices(config.get("persona")),
             "persona_name": load_persona(config.get("persona")).name,
+            "persona_values": persona_values(config.get("persona")),
             "provider_kind": config["provider"]["kind"],
             "efforts": list(REASONING_EFFORTS),
             "resolutions": list(VIDEO_RESOLUTIONS),
@@ -412,6 +413,19 @@ def create_app(dash: Dashboard) -> FastAPI:
         return {"status": dash.deploy.status, "url": dash.deploy.dashboard_url}
 
     return app
+
+
+def persona_values(current: str | None) -> dict:
+    """Each persona's own name and personality, so the page can show a persona's values as
+    soon as it is picked."""
+    out = {}
+    for ref in persona_choices(current):
+        try:
+            persona = load_persona(ref)
+        except PersonaError:
+            continue
+        out[ref] = {"name": persona.name, **{k: getattr(persona, k) for k in TUNABLE}}
+    return out
 
 
 def decode_picture(data_uri: str) -> Image:

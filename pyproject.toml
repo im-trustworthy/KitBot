@@ -20,6 +20,7 @@ dependencies = [
     "discord.py>=2.5",
     "fastapi>=0.115",
     "httpx>=0.28",
+    "mcp>=2.3,<3",
     "python-dotenv>=1.0",
     "python-telegram-bot>=22.0",
     "pyyaml>=6.0",

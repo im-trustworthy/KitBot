@@ -276,3 +276,29 @@ def test_a_new_host_stays_up_until_its_settings_arrive(home, monkeypatch):
     monkeypatch.setattr(app, "serve", fake_serve)
     assert app.main(["run"]) == 0
     assert served["platforms"] == ["health"]
+
+
+def test_a_settings_file_with_nothing_left_in_it_still_loads(home):
+    from kitbot.config import parse_settings
+
+    assert parse_settings("# only a comment\n", "config.yaml") == {}
+    assert parse_settings("{}", "config.yaml") == {}
+    assert parse_settings("# saved\n{}\n", "config.yaml") == {}
+    store = Dashboard(port=PORT).store
+    store.save({"name": "Biscuit"})  # the name lives in .env, so config.yaml is left empty
+    assert load_config()["name"] == "Biscuit"
+
+
+def test_picking_another_persona_takes_its_values(home):
+    store = Dashboard(port=PORT).store
+    draft = store.current()
+    draft["persona"] = "examples/trivia-host"
+    store.save(draft)
+    assert yaml.safe_load((home / "config.yaml").read_text()) == {"persona": "examples/trivia-host"}
+    draft = store.current()
+    draft["persona"] = "default"
+    draft["personality"]["temperature"] = 0.3
+    store.save(draft)
+    assert yaml.safe_load((home / "config.yaml").read_text()) == {
+        "personality": {"temperature": 0.3}
+    }

@@ -250,6 +250,11 @@ def setup_logging(level: str) -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    quiet_libraries()
+
+
+def quiet_libraries() -> None:
+    """Libraries log each request's URL at INFO, and Telegram's URL holds the bot token."""
     for noisy in (
         "httpx",
         "httpcore",
@@ -313,6 +318,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     dash = sub.add_parser("dashboard", help="open a page to tune, test, run and host the bot")
     dash.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
     dash.add_argument("--no-browser", action="store_true", help="print the link, don't open it")
+    mcp = sub.add_parser("mcp", help="let an AI app such as Claude run and tune Kit (MCP)")
+    mcp.add_argument(
+        "--show-config", action="store_true", help="print what to add to your AI app's settings"
+    )
     ship = sub.add_parser(
         "ship", help="send your settings and keys to your Render service and redeploy it"
     )
@@ -351,6 +360,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_dashboard(args.config, args.port, open_browser=not args.no_browser)
     if args.command == "ship":
         return cmd_ship(args)
+    if args.command == "mcp":
+        from .mcp_server import run_mcp, show_client_config
+
+        return show_client_config(args.config) if args.show_config else run_mcp(args.config)
     try:
         config = load_config(args.config)
     except ConfigError as exc:

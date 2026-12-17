@@ -42,6 +42,7 @@ uv run kitbot allow telegram:-100123   # add one chat to KITBOT_ALLOWED_CHATS in
 uv run kitbot setup        # interactive wizard for a person at a terminal (refuses without one)
 uv run kitbot run --only telegram,discord
 uv run kitbot dashboard    # local page: personality, abilities, test chat, run and host
+uv run kitbot mcp          # MCP server over stdio for AI apps (--show-config: what to add)
 uv run kitbot ship         # send settings and secrets to the Render service, then redeploy
 uv run kitbot ship --env-file kit.env   # the same variables in a file, for any other host
 ```
@@ -75,6 +76,9 @@ person must act (*(Browser)*, *(Telegram app)*, *(Edit .env)*...), and most end 
   tuning the personality and abilities; make changes yourself in `config.yaml`.
 - Never create a hosting service or run `kitbot ship` unless the person asks: hosting costs
   money. To put Kit online, follow `docs/hosting.md`.
+- If you have Kit's MCP tools (`get_status`, `set_personality`, `ask_bot`...), use them instead
+  of editing files: they check each change and restart a running bot. The same rules apply,
+  and `ship_to_render` only when the person asks. To connect them, see `docs/mcp.md`.
 
 The shortest path, on Telegram: `uv sync`, `cp .env.example .env`, the person adds
 `XAI_API_KEY` and a `TELEGRAM_BOT_TOKEN` from @BotFather (with `/setprivacy` set to Disable),
@@ -104,6 +108,7 @@ src/kitbot/
   app.py               CLI entry point; builds the bot and runs the enabled adapters in one loop
   config.py            defaults.yaml + config.yaml + KITBOT_SETTINGS + environment, validation
   hosting.py           KITBOT_SETTINGS and the host's variables; `kitbot ship` to Render
+  mcp_server.py        `kitbot mcp`: tools for AI apps, sharing the dashboard's store and runner
   envfile.py           reads and edits .env (used by `kitbot allow` and the wizard)
   setup.py             `kitbot setup`: the wizard, key checks, and switching chats on
   defaults.yaml        built-in settings, including the default model IDs
@@ -127,6 +132,7 @@ src/kitbot/
 tests/                 pytest suite; conftest.py has FakeProvider and message()
 docs/setup.md          setup hub: requirements, agent rules, dashboard, common problems
 docs/hosting.md        running Kit on this computer, on Render, or on any Docker host
+docs/mcp.md            connecting Kit to an AI app over MCP
 docs/platforms/        one step-by-step setup guide per chat app
 scripts/sweep.py       publish sweep run by the git hooks and CI
 ```
