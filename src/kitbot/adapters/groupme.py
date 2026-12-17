@@ -15,7 +15,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 
-from ..core.message import IncomingMessage, Reply
+from ..core.message import PICTURE_TYPES, Image, IncomingMessage, Picture, Reply
 from .base import Adapter
 
 log = logging.getLogger("kitbot.groupme")
@@ -155,13 +155,36 @@ class GroupMeAdapter(Adapter):
             user_name=str(payload.get("name") or "someone"),
             text=str(payload.get("text") or ""),
             message_id=str(payload.get("id") or "") or None,
+            pictures=self.pictures_in(payload),
         )
         reply = await self.dispatch(msg)
         if reply:
             await self.send(bot_id, reply)
 
+    def pictures_in(self, payload: dict) -> tuple[Picture, ...]:
+        """Pictures posted with the message. GroupMe serves them from public URLs."""
+        pictures = []
+        for item in payload.get("attachments") or []:
+            url = item.get("url") if isinstance(item, dict) else None
+            if item.get("type") != "image" or not str(url or "").startswith("https://"):
+                continue
+
+            async def fetch(url=url) -> Image:
+                response = await self.http.get(url, follow_redirects=True)
+                response.raise_for_status()
+                mime = response.headers.get("content-type", "").split(";")[0]
+                return Image(
+                    data=response.content, mime_type=mime if mime in PICTURE_TYPES else "image/jpeg"
+                )
+
+            pictures.append(Picture(fetch))
+        return tuple(pictures)
+
     async def send(self, bot_id: str, reply: Reply) -> None:
         text = reply.text
+        if reply.video and reply.video.url:
+            # GroupMe's bot API can't post a video file, so the clip goes out as a link.
+            text = f"{text}\n{reply.video.url}".strip()
         picture_url = None
         if reply.image:
             picture_url = await self.upload_image(reply.image.data, reply.image.mime_type)

@@ -1,10 +1,16 @@
-"""Configuration: built-in defaults, then config.yaml, then environment variables.
+"""Configuration: built-in defaults, then config.yaml, then KITBOT_SETTINGS, then environment
+variables.
+
+KITBOT_SETTINGS carries a whole config.yaml in one environment variable (as YAML, JSON or
+base64), so a hosted copy of the bot needs nothing but environment variables.
 
 Secrets (API keys, bot tokens) are read only from the environment, never from config.yaml.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import copy
 import difflib
 import os
@@ -27,6 +33,9 @@ PLATFORM_SECRETS: dict[str, tuple[str, ...]] = {
     "groupme": ("GROUPME_CALLBACK_SECRET",),
 }
 PLATFORMS = tuple(PLATFORM_SECRETS)
+SETTINGS_ENV = "KITBOT_SETTINGS"
+REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh")
+VIDEO_RESOLUTIONS = ("480p", "720p", "1080p")
 
 TRUE = {"1", "true", "yes", "on"}
 FALSE = {"0", "false", "no", "off", ""}
@@ -136,27 +145,49 @@ def find_config_file(explicit: str | None = None) -> Path | None:
     return local if local.exists() else None
 
 
+def parse_settings(text: str, source: str) -> dict:
+    """Read a config.yaml's worth of settings from YAML, JSON or base64-encoded YAML."""
+    text = text.strip()
+    if text and ":" not in text:
+        # A YAML or JSON mapping always has a colon; base64 never does.
+        try:
+            text = base64.b64decode(text, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError) as exc:
+            raise ConfigError(f"{source}: expected YAML, JSON or base64") from exc
+    try:
+        data = yaml.safe_load(text) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{source}: invalid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{source}: expected a mapping at the top level")
+    try:
+        check_keys(data, defaults())
+    except ConfigError as exc:
+        raise ConfigError(f"{source}: {exc}") from None
+    return data
+
+
+def encode_settings(settings: dict) -> str:
+    """The value of KITBOT_SETTINGS for these settings: base64, so any host's environment
+    editor takes it as one line."""
+    text = yaml.safe_dump(settings, sort_keys=False, allow_unicode=True)
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
 def load_config(explicit: str | None = None, environ: dict[str, str] | None = None) -> dict:
     environ = os.environ if environ is None else environ
     config = defaults()
     path = find_config_file(explicit)
     if path:
-        try:
-            user = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        except yaml.YAMLError as exc:
-            raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
-        if not isinstance(user, dict):
-            raise ConfigError(f"{path}: expected a mapping at the top level")
-        try:
-            check_keys(user, config)
-        except ConfigError as exc:
-            raise ConfigError(f"{path}: {exc}") from None
+        user = parse_settings(path.read_text(encoding="utf-8"), str(path))
         config = merge(config, user)
         persona = str(config.get("persona") or "")
         if persona.endswith((".yaml", ".yml")) and not Path(persona).is_absolute():
             candidate = path.parent / persona
             if candidate.exists():
                 config["persona"] = str(candidate)
+    if (environ.get(SETTINGS_ENV) or "").strip():
+        config = merge(config, parse_settings(environ[SETTINGS_ENV], SETTINGS_ENV))
 
     for name, (keys, cast) in ENV_OVERRIDES.items():
         raw = environ.get(name)
@@ -187,7 +218,31 @@ def validate(config: dict) -> None:
             f"name '{name}' won't work: use 2 to 32 letters, digits, spaces, hyphens or "
             "apostrophes, starting with a letter"
         )
+    personality = config.get("personality") or {}
+    for key in ("temperature", "top_p", "max_reply_chars"):
+        value = personality.get(key)
+        if value is not None and not _is_number(value):
+            raise ConfigError(f"'personality.{key}' must be a number, not '{value}'")
+    if personality.get("system_prompt") is not None and not isinstance(
+        personality["system_prompt"], str
+    ):
+        raise ConfigError("'personality.system_prompt' must be text")
+    if personality.get("trigger_anywhere") not in (None, True, False):
+        raise ConfigError("'personality.trigger_anywhere' must be true or false")
     provider = config.get("provider") or {}
+    effort = provider.get("reasoning_effort")
+    if effort is not None and str(effort) not in REASONING_EFFORTS:
+        raise ConfigError(
+            f"provider.reasoning_effort must be one of {', '.join(REASONING_EFFORTS)}, "
+            "or empty for the model's default"
+        )
+    seconds = provider.get("video_seconds")
+    if seconds is not None and not 1 <= seconds <= 15:
+        raise ConfigError("provider.video_seconds must be between 1 and 15")
+    if provider.get("video_resolution") not in (None, *VIDEO_RESOLUTIONS):
+        raise ConfigError(
+            f"provider.video_resolution must be one of {', '.join(VIDEO_RESOLUTIONS)}"
+        )
     if provider.get("kind") not in ("xai", "openai_compat"):
         raise ConfigError("provider.kind must be xai or openai_compat")
     if not provider.get("model"):

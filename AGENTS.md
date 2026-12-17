@@ -41,7 +41,13 @@ uv run kitbot check        # print the effective config and platform status, nev
 uv run kitbot allow telegram:-100123   # add one chat to KITBOT_ALLOWED_CHATS in .env
 uv run kitbot setup        # interactive wizard for a person at a terminal (refuses without one)
 uv run kitbot run --only telegram,discord
+uv run kitbot dashboard    # local page: personality, abilities, test chat, run and host
+uv run kitbot ship         # send settings and secrets to the Render service, then redeploy
+uv run kitbot ship --env-file kit.env   # the same variables in a file, for any other host
 ```
+
+On a host, `KITBOT_SETTINGS` carries all of `config.yaml` (YAML, JSON or base64) and applies
+after `config.yaml` and before the other environment variables. `kitbot ship` builds it.
 
 ## Setting Kit up for someone
 
@@ -65,6 +71,10 @@ person must act (*(Browser)*, *(Telegram app)*, *(Edit .env)*...), and most end 
   wants every channel.)
 - If the person wants another name for the bot, set `KITBOT_NAME` in `.env`.
 - Never set `KITBOT_ALLOWED_CHATS=*` or raise the spend cap unless the person asks.
+- `uv run kitbot dashboard` is for the person (it opens their browser). Point them to it for
+  tuning the personality and abilities; make changes yourself in `config.yaml`.
+- Never create a hosting service or run `kitbot ship` unless the person asks: hosting costs
+  money. To put Kit online, follow `docs/hosting.md`.
 
 The shortest path, on Telegram: `uv sync`, `cp .env.example .env`, the person adds
 `XAI_API_KEY` and a `TELEGRAM_BOT_TOKEN` from @BotFather (with `/setprivacy` set to Disable),
@@ -92,27 +102,31 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 to 3.13.
 ```
 src/kitbot/
   app.py               CLI entry point; builds the bot and runs the enabled adapters in one loop
-  config.py            defaults.yaml + config.yaml + environment, validation, platform status
+  config.py            defaults.yaml + config.yaml + KITBOT_SETTINGS + environment, validation
+  hosting.py           KITBOT_SETTINGS and the host's variables; `kitbot ship` to Render
   envfile.py           reads and edits .env (used by `kitbot allow` and the wizard)
   setup.py             `kitbot setup`: the wizard, key checks, and switching chats on
   defaults.yaml        built-in settings, including the default model IDs
   core/
     message.py         IncomingMessage, Reply, Image: the only shapes adapters see
-    router.py          trigger word / @mention / slash command -> Route, or None
+    router.py          trigger word / @mention / slash command -> chat, image, edit or video
     bot.py             Bot.handle(): allowlist, rate limit, spend cap, provider call, memory
     memory.py          last N triggered exchanges per chat (in RAM, or SQLite)
     limits.py          allowlist, per-user rate limit, daily spend cap
-    persona.py         persona YAML loading and validation
+    persona.py         persona YAML loading and validation; `personality` overrides
   providers/
     base.py            Provider interface, request/result types, errors
-    xai.py             xAI Responses API (web_search, x_search tools) and image generation
+    xai.py             xAI Responses API (search tools, pictures in), images, edits, video
     openai_compat.py   any OpenAI-compatible Chat Completions API
     http.py            shared HTTP error and image helpers
-  adapters/            one file per platform: console, telegram, discord, slack, groupme
+  adapters/            one file per platform: console, telegram, discord, slack, groupme;
+                       health.py answers a host's health checks on $PORT
+  dashboard/           `kitbot dashboard`: FastAPI on 127.0.0.1 with a token, one HTML page
   modules/             optional add-ons; music_links.py replies to song links with song.link
   personas/            built-in persona YAML files (default.yaml, examples/)
 tests/                 pytest suite; conftest.py has FakeProvider and message()
-docs/setup.md          setup hub: requirements, agent rules, hosting, common problems
+docs/setup.md          setup hub: requirements, agent rules, dashboard, common problems
+docs/hosting.md        running Kit on this computer, on Render, or on any Docker host
 docs/platforms/        one step-by-step setup guide per chat app
 scripts/sweep.py       publish sweep run by the git hooks and CI
 ```
@@ -120,9 +134,10 @@ scripts/sweep.py       publish sweep run by the git hooks and CI
 ## Invariants: do not break these
 
 1. **Only triggered messages leave the chat.** `Router.route()` returning `None` means the
-   message is dropped: never sent to a provider, stored, or logged. A module may act on
-   untriggered messages only if it sends nothing off the machine (music links build a URL
-   locally).
+   message is dropped: never sent to a provider, stored, or logged. Adapters attach pictures
+   as `Picture` objects that download only when the bot calls `fetch()`, after routing, the
+   allowlist and the limits. A module may act on untriggered messages only if it sends nothing
+   off the machine (music links build a URL locally).
 2. **No message content in logs** unless `logging.log_content` is true. Log chat keys, token
    counts and costs, not text, user names or prompts. Provider errors must not echo the prompt.
 3. **The allowlist is checked before any provider call.** Only the `console` platform is exempt.

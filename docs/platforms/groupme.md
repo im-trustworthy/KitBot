@@ -167,24 +167,17 @@ GROUPME_ACCESS_TOKEN=<your access token>
 
 ## 10. Make it permanent on Render *(Browser, optional)*
 
-The tunnel only works while your computer is on. To keep Kit running, deploy it to
-[Render](https://render.com) with the Blueprint in `render.yaml`. It uses Render's smallest
-paid instance (0.5c-512mb), because the free plan sleeps when idle and misses messages.
+The tunnel only works while your computer is on. To keep Kit running, put it on
+[Render](https://render.com): follow [On Render](../hosting.md#on-render) in the hosting guide.
+`uv run kitbot ship` sends Render everything in your `.env`, GroupMe's values included. Then:
 
-1. Put your copy of Kit on GitHub, for example by forking the repository.
-2. In the [Render dashboard](https://dashboard.render.com), choose **New**, then **Blueprint**,
-   connect GitHub, and pick your repository.
-3. Fill in the values it asks for, the same ones as in your `.env`: `XAI_API_KEY`,
-   `KITBOT_ALLOWED_CHATS`, `GROUPME_BOT_ID` and `GROUPME_CALLBACK_SECRET`. Then deploy.
-4. When the deploy is live, Render shows the service's address, like
-   `https://kitbot-xxxx.onrender.com`. Check it with
+1. Render shows the service's address, like `https://kitbot-xxxx.onrender.com`. Check it with
    `curl https://kitbot-xxxx.onrender.com/healthz`, which should print `{"ok":true}`.
-5. At [dev.groupme.com](https://dev.groupme.com), open **Bots**, edit your bot, and change the
+2. At [dev.groupme.com](https://dev.groupme.com), open **Bots**, edit your bot, and change the
    **Callback URL** to `https://kitbot-xxxx.onrender.com/groupme/<the secret>`.
-6. Stop the copy of Kit and the tunnel on your computer.
+3. Stop the copy of Kit and the tunnel on your computer.
 
-To post images, add `GROUPME_ACCESS_TOKEN` under the service's **Environment** tab. Kit's log
-is under the service's **Logs** tab.
+Kit's log is under the service's **Logs** tab.
 
 ### Give it another name *(Edit .env, optional)*
 

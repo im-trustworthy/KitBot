@@ -14,6 +14,7 @@ from .base import (
     ProviderRefusal,
     ProviderUnsupported,
     Turn,
+    VideoResult,
 )
 from .openai_compat import OpenAICompatProvider
 from .xai import XAIProvider
@@ -29,6 +30,7 @@ __all__ = [
     "ProviderRefusal",
     "ProviderUnsupported",
     "Turn",
+    "VideoResult",
     "XAIProvider",
     "build_provider",
 ]
@@ -43,6 +45,7 @@ def build_provider(cfg: dict) -> Provider:
         usd_per_image=float(cfg.get("usd_per_image") or 0),
         usd_per_search_call=float(cfg.get("usd_per_search_call") or 0),
         usd_per_refusal=float(cfg.get("usd_per_refusal") or 0),
+        usd_per_video_second=float(cfg.get("usd_per_video_second") or 0),
     )
     common = {
         "model": cfg["model"],
@@ -59,6 +62,9 @@ def build_provider(cfg: dict) -> Provider:
             base_url=cfg.get("base_url") or "https://api.x.ai/v1",
             max_tool_turns=int(cfg.get("max_tool_turns") or 3),
             reasoning_effort=cfg.get("reasoning_effort") or None,
+            video_model=cfg.get("video_model") or None,
+            video_seconds=int(cfg.get("video_seconds") or 6),
+            video_resolution=cfg.get("video_resolution") or "480p",
         )
     if kind == "openai_compat":
         if not cfg.get("base_url"):

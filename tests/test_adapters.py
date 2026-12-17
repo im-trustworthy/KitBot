@@ -7,7 +7,7 @@ import pytest
 from kitbot.adapters.console import ConsoleAdapter
 from kitbot.adapters.groupme import GroupMeAdapter
 from kitbot.adapters.slack import SlackAdapter, slack_escape, strip_slack_markup
-from kitbot.core.message import Image, IncomingMessage, Reply
+from kitbot.core.message import Image, IncomingMessage, Reply, Video
 
 SECRET = "s" * 24
 
@@ -277,3 +277,138 @@ async def test_console_round_trip(monkeypatch, capsys, tmp_path):
 def test_platform_adapters_import(platform):
     module = __import__(f"kitbot.adapters.{platform}", fromlist=["x"])
     assert module
+
+
+async def test_groupme_collects_pictures_and_fetches_them_only_on_demand():
+    recorder, posts = Recorder(Reply("ok")), []
+    fetched = []
+
+    def transport(req):
+        if req.url.host == "i.groupme.com":
+            fetched.append(str(req.url))
+            return httpx.Response(200, content=b"jpg", headers={"content-type": "image/jpeg"})
+        posts.append(json.loads(req.content))
+        return httpx.Response(202)
+
+    adapter = GroupMeAdapter(
+        recorder,
+        {},
+        callback_secret=SECRET,
+        default_bot_id="bot-1",
+        http=httpx.AsyncClient(transport=httpx.MockTransport(transport)),
+    )
+    payload = dict(
+        CALLBACK,
+        attachments=[
+            {"type": "image", "url": "https://i.groupme.com/abc"},
+            {"type": "location", "lat": "1"},
+            {"type": "image", "url": "http://insecure.example/x"},
+        ],
+    )
+    await call(adapter, f"/groupme/{SECRET}", payload)
+    msg = recorder.messages[0]
+    assert len(msg.pictures) == 1 and fetched == []
+    image = await msg.pictures[0].fetch()
+    assert image.data == b"jpg" and image.mime_type == "image/jpeg"
+
+
+async def test_groupme_posts_videos_as_links():
+    recorder, posts = Recorder(Reply("", video=Video(url="https://vidgen.test/v.mp4"))), []
+    await call(groupme(recorder, posts), f"/groupme/{SECRET}", CALLBACK)
+    assert posts[0][2]["text"] == "https://vidgen.test/v.mp4"
+
+
+async def test_slack_collects_shared_pictures():
+    recorder = Recorder(None)
+    event = {
+        "type": "message",
+        "user": "U1",
+        "channel": "C1",
+        "ts": "5",
+        "text": "kit what is this?",
+        "files": [
+            {"mimetype": "image/png", "url_private_download": "https://files.slack.test/a.png"},
+            {"mimetype": "application/pdf", "url_private_download": "https://files.slack.test/b"},
+            {"mimetype": "image/jpeg", "size": 50 * 1024 * 1024, "url_private": "https://f/c"},
+        ],
+    }
+    await slack(recorder)._on_event(event, FakeSlackClient())
+    assert len(recorder.messages[0].pictures) == 1
+
+
+async def test_slack_uploads_videos():
+    recorder = Recorder(Reply("", video=Video(data=b"mp4")))
+    client = FakeSlackClient()
+    event = {"type": "message", "user": "U1", "channel": "C1", "ts": "5", "text": "kit video x"}
+    await slack(recorder)._on_event(event, client)
+    assert client.uploads[0]["file"] == b"mp4"
+    assert client.uploads[0]["filename"] == "video.mp4"
+
+
+def test_telegram_collects_the_photo_and_the_replied_to_picture():
+    from types import SimpleNamespace
+
+    from kitbot.adapters.telegram import pictures_in
+
+    photo = [SimpleNamespace(file_id="small", file_size=10)]
+    replied = SimpleNamespace(
+        photo=None,
+        document=SimpleNamespace(file_id="doc", file_size=5, mime_type="image/png"),
+        reply_to_message=None,
+    )
+    message = SimpleNamespace(photo=photo, document=None, reply_to_message=replied)
+    assert len(pictures_in(message, bot=None)) == 2
+
+
+async def test_telegram_downloads_the_largest_photo():
+    from types import SimpleNamespace
+
+    from kitbot.adapters.telegram import pictures_in
+
+    async def download():
+        return bytearray(b"img")
+
+    asked = []
+
+    class Bot:
+        async def get_file(self, file_id):
+            asked.append(file_id)
+            return SimpleNamespace(download_as_bytearray=download)
+
+    photo = [
+        SimpleNamespace(file_id="small", file_size=10),
+        SimpleNamespace(file_id="big", file_size=99),
+    ]
+    message = SimpleNamespace(photo=photo, document=None, reply_to_message=None)
+    image = await pictures_in(message, Bot())[0].fetch()
+    assert asked == ["big"] and image.data == b"img" and image.mime_type == "image/jpeg"
+
+
+def test_discord_collects_image_attachments_only():
+    from types import SimpleNamespace
+
+    from kitbot.adapters.discord import pictures_in
+
+    attachments = [
+        SimpleNamespace(content_type="image/png", size=10),
+        SimpleNamespace(content_type="video/mp4", size=10),
+        SimpleNamespace(content_type="image/webp; charset=x", size=10),
+        SimpleNamespace(content_type="image/jpeg", size=99 * 1024 * 1024),
+    ]
+    message = SimpleNamespace(attachments=attachments, reference=None)
+    assert len(pictures_in(message)) == 2
+
+
+async def test_console_saves_videos(monkeypatch, capsys, tmp_path):
+    import io
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("kit video a fox\nexit\n"))
+
+    async def handler(msg, working=None):
+        return Reply("", video=Video(data=b"mp4"))
+
+    adapter = ConsoleAdapter(handler, bot_name="Kit", image_dir=str(tmp_path / "out"))
+    await asyncio.wait_for(adapter.run(), timeout=5)
+    saved = list((tmp_path / "out").iterdir())
+    assert len(saved) == 1 and saved[0].name.endswith("video.mp4")
+    assert "video saved" in capsys.readouterr().out

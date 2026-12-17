@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Dashboard</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f6fdb; --accent-ink: #ffffff; --good: #1f8a4c; --bad: #c2412d; --chip: #eef1f6;
+    --radius: 12px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151514; --card: #1e1e1c; --ink: #ecece8; --muted: #9c9c95; --line: #33332f;
+      --accent: #6b9cf0; --accent-ink: #0d0d0c; --good: #4cc27d; --bad: #f07a63; --chip: #2a2d33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+           border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1240px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 12px;
+         align-items: center; }
+  .bar h1 { font-size: 18px; margin: 0; flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+          border-radius: 99px; background: var(--chip); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .on .dot { background: var(--good); }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px; display: grid; gap: 20px;
+         grid-template-columns: minmax(0, 1fr) minmax(0, 440px); align-items: start; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  .col { display: grid; gap: 20px; }
+  .side { position: sticky; top: 72px; max-height: calc(100vh - 92px); overflow-y: auto;
+          overscroll-behavior: contain; border-radius: var(--radius); }
+  @media (max-width: 960px) { .side { position: static; max-height: none; overflow: visible; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 18px 20px; }
+  section h2 { font-size: 16px; margin: 0 0 4px; }
+  section > p.lead { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  .hint { color: var(--muted); font-size: 13px; font-weight: 400; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 150px; resize: vertical; font-size: 14px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink);
+          border-radius: 99px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+                   font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .switch { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0;
+            border-top: 1px solid var(--line); font-weight: 400; margin: 0; cursor: pointer; }
+  .switch:first-of-type { border-top: 0; }
+  .switch input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--accent); }
+  .switch b { display: block; font-weight: 600; }
+  .keyrow { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center;
+            padding: 8px 0; border-top: 1px solid var(--line); }
+  .keyrow:first-of-type { border-top: 0; }
+  .keyrow .state { font-size: 12px; text-align: right; color: var(--muted); }
+  .keyrow .state.set { color: var(--good); }
+  .keyrow input { grid-column: 1 / -1; }
+  .chatlog { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+             padding: 10px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
+  .msg { max-width: 88%; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap;
+         word-wrap: break-word; }
+  .msg.you { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+  .msg.kit { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+  .msg img, .msg video { max-width: 100%; border-radius: 8px; display: block; margin-top: 6px; }
+  .msg .cost { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .composer { display: flex; gap: 8px; margin-top: 10px; }
+  .composer input[type=text] { flex: 1; }
+  .attached { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  pre.log { height: 220px; overflow: auto; margin: 0; padding: 10px; font: 12px/1.5 var(--mono);
+            background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+            white-space: pre-wrap; }
+  .tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+  .tabs button { padding: 6px 12px; font-size: 14px; }
+  .tabs button.active { background: var(--chip); border-color: var(--accent); }
+  .pane[hidden] { display: none; }
+  ol.steps { padding-left: 20px; margin: 8px 0; color: var(--muted); font-size: 14px; }
+  ol.steps li { margin: 4px 0; }
+  code { font: 13px var(--mono); background: var(--chip); padding: 1px 5px; border-radius: 5px; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .note.bad { color: var(--bad); }
+  .note.good { color: var(--good); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+           background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px;
+           opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; z-index: 9; }
+  #toast.show { opacity: 1; }
+  #toast.bad { background: var(--bad); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1 id="title">Dashboard</h1>
+    <span class="pill" id="status"><span class="dot"></span><span id="status-text">Stopped</span></span>
+    <button id="runbtn">Start Kit</button>
+    <button class="primary" id="savebtn" disabled>Save changes</button>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>Personality</h2>
+      <p class="lead">Who your bot is and how it talks. Try changes in the test chat before you save them.</p>
+      <div class="row">
+        <div>
+          <label for="name">Name <span class="hint">people talk to it by saying this name</span></label>
+          <input type="text" id="name" data-key="name" maxlength="32">
+        </div>
+        <div>
+          <label for="persona">Start from</label>
+          <select id="persona" data-key="persona"></select>
+        </div>
+      </div>
+      <label for="prompt">Instructions <span class="hint">{name} becomes the bot's name</span></label>
+      <textarea id="prompt" data-key="personality.system_prompt"></textarea>
+      <div class="chips" id="tones"></div>
+
+      <label for="length">Reply length <span class="hint" id="length-note"></span></label>
+      <input type="range" id="length" data-key="personality.max_reply_chars" data-type="int"
+             min="100" max="2000" step="50">
+
+      <label for="temp">Creativity (temperature) <span class="hint" id="temp-note"></span></label>
+      <input type="range" id="temp" data-key="personality.temperature" data-type="float"
+             min="0" max="1" step="0.05">
+
+      <label for="topp">Word choice (top P) <span class="hint" id="topp-note"></span></label>
+      <input type="range" id="topp" min="0.05" max="1" step="0.05">
+      <label class="switch"><input type="checkbox" id="topp-default">
+        <span><b>Use the model's default</b><span class="hint">xAI uses 0.95 and suggests leaving it there; lower values make wording safer and plainer.</span></span></label>
+
+      <div class="row">
+        <div>
+          <label for="effort">Thinking <span class="hint">more is slower and costs more</span></label>
+          <select id="effort" data-key="provider.reasoning_effort"></select>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <label class="switch"><input type="checkbox" data-key="personality.trigger_anywhere">
+            <span><b>Answer when its name is anywhere</b><span class="hint">not just at the start or end of a message</span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Abilities</h2>
+      <p class="lead">Switch on what your bot may do. Each one costs only when someone uses it.</p>
+      <label class="switch"><input type="checkbox" data-key="features.images">
+        <span><b>Make pictures</b><span class="hint">"<span class="word">kit</span>, draw a cat in a spacesuit" — a few cents each</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.image_edits">
+        <span><b>Edit pictures</b><span class="hint">reply to a picture with "<span class="word">kit</span> edit make it nighttime"</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.see_images">
+        <span><b>See pictures</b><span class="hint">"<span class="word">kit</span>, what's in this?" with a picture attached</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.videos">
+        <span><b>Make short videos</b><span class="hint">"<span class="word">kit</span>, make a video of a cat surfing" — about $0.10 to $0.50 each, and takes a minute or two</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.web_search">
+        <span><b>Search the web</b><span class="hint">for news, scores and anything recent; searched answers cost $0.02 to $0.04</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.x_search">
+        <span><b>Search X</b><span class="hint">for what people are posting right now</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.show_sources">
+        <span><b>Show sources</b><span class="hint">add links to what it looked up</span></span></label>
+      <label class="switch"><input type="checkbox" data-key="features.music_links">
+        <span><b>Music links</b><span class="hint">answer any song link with links for every streaming app (free, never leaves your computer)</span></span></label>
+      <div class="row">
+        <div>
+          <label for="memory">Remembers <span class="hint">recent exchanges per chat</span></label>
+          <input type="number" id="memory" data-key="features.memory_turns" data-type="int" min="0" max="50">
+        </div>
+        <div>
+          <label for="vsecs">Video length <span class="hint">seconds</span></label>
+          <input type="number" id="vsecs" data-key="provider.video_seconds" data-type="int" min="1" max="15">
+        </div>
+        <div>
+          <label for="vres">Video quality</label>
+          <select id="vres" data-key="provider.video_resolution"></select>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Models</h2>
+      <p class="lead">Which xAI models do the work. Kit works with the defaults; change them when xAI releases new ones.</p>
+      <div class="row">
+        <div><label for="m-chat">Chat</label>
+          <input type="text" id="m-chat" data-key="provider.model" list="l-chat"></div>
+        <div><label for="m-image">Pictures</label>
+          <input type="text" id="m-image" data-key="provider.image_model" list="l-image"></div>
+        <div><label for="m-video">Videos</label>
+          <input type="text" id="m-video" data-key="provider.video_model" list="l-video"></div>
+      </div>
+      <datalist id="l-chat"></datalist><datalist id="l-image"></datalist><datalist id="l-video"></datalist>
+      <div class="actions"><button id="modelsbtn">Load the list from xAI</button>
+        <span class="note" id="models-note"></span></div>
+    </section>
+
+    <section>
+      <h2>Chats and limits</h2>
+      <p class="lead">Kit answers only in the chats listed here, and stops for the day at the spending cap.</p>
+      <label for="chats">Allowed chats <span class="hint">one per line, such as discord:123456789. When someone talks to Kit in a chat not listed, the log shows its ID.</span></label>
+      <textarea id="chats" data-key="limits.allowed_chats" data-type="lines" style="min-height:80px"></textarea>
+      <div class="row">
+        <div><label for="cap">Daily spending cap <span class="hint">US dollars</span></label>
+          <input type="number" id="cap" data-key="limits.daily_spend_usd" data-type="float" min="0" step="0.5"></div>
+        <div><label for="ureq">Requests per person</label>
+          <input type="number" id="ureq" data-key="limits.user_requests" data-type="int" min="1"></div>
+        <div><label for="usec">…every this many seconds</label>
+          <input type="number" id="usec" data-key="limits.per_seconds" data-type="float" min="1"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Keys and chat apps</h2>
+      <p class="lead">Saved to <code>.env</code> on this computer. They're never shown here; paste a new one to replace it. The setup guides in <code>docs/platforms/</code> say where to get each one.</p>
+      <div id="keys"></div>
+      <div class="actions"><button id="keysbtn">Save keys</button>
+        <span class="note" id="keys-note"></span></div>
+    </section>
+  </div>
+
+  <div class="col side">
+    <section>
+      <h2>Test chat</h2>
+      <p class="lead">Talks to your bot with the settings on this page, saved or not. It uses your xAI key, so it costs the same as a real chat.</p>
+      <div class="chatlog" id="chatlog"></div>
+      <div class="composer">
+        <input type="text" id="say" placeholder="Say something…" autocomplete="off">
+        <button id="attachbtn" title="Attach a picture">📎</button>
+        <button class="primary" id="sendbtn">Send</button>
+      </div>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <div class="attached" id="attached"></div>
+      <div class="actions"><button id="forgetbtn">Start over</button>
+        <span class="note" id="spent"></span></div>
+    </section>
+
+    <section>
+      <h2>Run it</h2>
+      <div class="tabs" id="hosttabs">
+        <button data-pane="here" class="active">On this computer</button>
+        <button data-pane="render">On Render</button>
+        <button data-pane="other">Anywhere else</button>
+      </div>
+      <div class="pane" id="pane-here">
+        <p class="note">Start Kit here and it answers while this computer is on and this page's terminal is open. Saving restarts it with your changes.</p>
+        <pre class="log" id="log"></pre>
+      </div>
+      <div class="pane" id="pane-render" hidden>
+        <ol class="steps">
+          <li>Put your copy of Kit on GitHub, then in Render choose <b>New › Blueprint</b> and pick it. It makes a service named <code>kitbot</code> (about $7 a month).</li>
+          <li>In Render, open <b>Account Settings › API Keys</b>, make a key, and paste it under Keys as <b>Render API key</b>.</li>
+          <li>Press <b>Send to Render</b>. Do it again whenever you save changes here.</li>
+        </ol>
+        <label for="service">Render service name</label>
+        <input type="text" id="service" placeholder="kitbot">
+        <div class="actions"><button class="primary" id="shipbtn">Send to Render</button>
+          <span class="note" id="ship-note"></span></div>
+      </div>
+      <div class="pane" id="pane-other" hidden>
+        <p class="note">Any host that runs a Docker image works: build this repository's <code>Dockerfile</code>, then paste your settings into the host's environment variables.</p>
+        <div class="actions">
+          <button class="primary" id="copybtn">Copy settings for your host</button>
+          <button id="downloadbtn">Download kit.env</button>
+        </div>
+        <p class="note">They include your keys, so paste them only into your host. On your own server: <code>docker run --env-file kit.env kitbot</code>.</p>
+        <span class="note" id="copy-note"></span>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const TOKEN = (() => {
+  const m = location.hash.match(/token=([\w-]+)/);
+  if (m) { sessionStorage.setItem("kit-token", m[1]); history.replaceState(null, "", location.pathname); }
+  return sessionStorage.getItem("kit-token") || "";
+})();
+const TONES = [
+  ["Shorter replies", "Keep every reply to one or two short sentences."],
+  ["Gets sarcasm", "Expect sarcasm and teasing. Play along with a dry comeback instead of answering literally."],
+  ["More playful", "Be playful and joke around more."],
+  ["More serious", "Stay calm and matter-of-fact; keep jokes rare."],
+  ["No emojis", "Never use emojis."],
+  ["No lists", "Never use bullet points or numbered lists."],
+];
+const KEY_LABELS = {
+  XAI_API_KEY: "xAI API key", TELEGRAM_BOT_TOKEN: "Telegram bot token",
+  DISCORD_BOT_TOKEN: "Discord bot token", SLACK_BOT_TOKEN: "Slack bot token (xoxb-)",
+  SLACK_APP_TOKEN: "Slack app token (xapp-)", GROUPME_BOT_ID: "GroupMe bot ID",
+  GROUPME_BOTS: "GroupMe bots (group=bot pairs)", GROUPME_CALLBACK_SECRET: "GroupMe callback secret",
+  GROUPME_ACCESS_TOKEN: "GroupMe access token (for pictures)", RENDER_API_KEY: "Render API key",
+};
+let state = null, dirty = false, picture = null, logAfter = 0, shipTimer = null;
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method, headers: { "Content-Type": "application/json", "X-Kit-Token": TOKEN },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* empty body */ }
+  if (res.status === 401) throw new Error("This page's link is out of date. Open the link `kitbot dashboard` printed in its terminal.");
+  if (!res.ok) throw new Error(data.error || `request failed (${res.status})`);
+  return data;
+}
+
+function toast(text, bad) {
+  const t = $("toast"); t.textContent = text; t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.className = ""; }, bad ? 6000 : 3000);
+}
+
+function getPath(obj, path) { return path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj); }
+function setPath(obj, path, value) {
+  const keys = path.split("."); let o = obj;
+  keys.slice(0, -1).forEach((k) => { o[k] = o[k] || {}; o = o[k]; });
+  o[keys[keys.length - 1]] = value;
+}
+
+function fillSelect(el, options, labels) {
+  el.replaceChildren(...options.map((v, i) => {
+    const o = document.createElement("option"); o.value = v ?? ""; o.textContent = labels ? labels[i] : v; return o;
+  }));
+}
+
+function render() {
+  const s = state.settings;
+  fillSelect($("persona"), state.personas);
+  fillSelect($("effort"), ["", ...state.efforts], ["Model default", ...state.efforts]);
+  fillSelect($("vres"), state.resolutions);
+  document.querySelectorAll("[data-key]").forEach((el) => {
+    const v = getPath(s, el.dataset.key);
+    if (el.type === "checkbox") el.checked = !!v;
+    else if (el.dataset.type === "lines") el.value = (v || []).join("\n");
+    else el.value = v ?? "";
+  });
+  const topp = s.personality.top_p;
+  $("topp-default").checked = topp == null; $("topp").value = topp ?? 0.95;
+  $("service").value = state.render_service || "";
+  renderKeys(); renderStatus(); notes(); dirty = false; $("savebtn").disabled = true;
+  $("spent").textContent = spentText(state.test_spent_today);
+}
+
+function collect() {
+  const out = {};
+  document.querySelectorAll("[data-key]").forEach((el) => {
+    let v;
+    if (el.type === "checkbox") v = el.checked;
+    else if (el.dataset.type === "int") v = el.value === "" ? null : parseInt(el.value, 10);
+    else if (el.dataset.type === "float") v = el.value === "" ? null : parseFloat(el.value);
+    else if (el.dataset.type === "lines") v = el.value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+    else v = el.value.trim() === "" ? null : el.value;
+    setPath(out, el.dataset.key, v);
+  });
+  setPath(out, "personality.top_p", $("topp-default").checked ? null : parseFloat($("topp").value));
+  return out;
+}
+
+function notes() {
+  const chars = +$("length").value;
+  $("length-note").textContent = `up to ${chars} characters, about ${Math.max(1, Math.round(chars / 110))} sentence${chars < 165 ? "" : "s"}`;
+  const t = +$("temp").value;
+  $("temp-note").textContent = `${t.toFixed(2)}: ` + (t < 0.4 ? "steady and predictable" : t < 0.8 ? "balanced" : "loose and surprising");
+  const def = $("topp-default").checked; $("topp").disabled = def;
+  $("topp-note").textContent = def ? "model default" : (+$("topp").value).toFixed(2);
+  const name = $("name").value.trim() || (state && state.persona_name) || "Kit";
+  const word = name.split(/\s+/)[0].toLowerCase();
+  document.querySelectorAll(".word").forEach((w) => { w.textContent = word; });
+  $("title").textContent = document.title = name + "'s dashboard";
+}
+
+function markDirty() { dirty = true; $("savebtn").disabled = false; notes(); }
+
+function renderKeys() {
+  const box = $("keys"); box.replaceChildren();
+  Object.entries(state.secrets).forEach(([name, set]) => {
+    const row = document.createElement("div"); row.className = "keyrow";
+    const label = document.createElement("label"); label.style.margin = "0";
+    label.textContent = KEY_LABELS[name] || name; label.htmlFor = "key-" + name;
+    const st = document.createElement("span"); st.className = "state" + (set ? " set" : "");
+    st.textContent = set ? "Set" : "Not set";
+    const input = document.createElement("input"); input.type = "password"; input.id = "key-" + name;
+    input.dataset.secret = name; input.autocomplete = "off"; input.placeholder = set ? "Paste to replace" : "Paste here";
+    row.append(label, st, input); box.append(row);
+  });
+}
+
+function renderStatus() {
+  const run = state.bot.running;
+  $("status").className = "pill" + (run ? " on" : "");
+  $("status-text").textContent = run ? "Running" : "Stopped";
+  $("runbtn").textContent = run ? "Stop Kit" : "Start Kit";
+}
+
+function spentText(v) { return v ? `Test chat today: $${(+v).toFixed(4)}` : ""; }
+
+async function load() {
+  try { state = await api("GET", "/api/state"); render(); }
+  catch (e) { toast(TOKEN ? e.message : "Open the link printed by `kitbot dashboard`.", true); }
+}
+
+async function save() {
+  $("savebtn").disabled = true;
+  try {
+    state = await api("POST", "/api/settings", { settings: collect() });
+    render(); toast(state.restarted ? "Saved. Kit restarted with your changes." : "Saved.");
+  } catch (e) { $("savebtn").disabled = false; toast(e.message, true); }
+}
+
+function bubble(who, text) {
+  const div = document.createElement("div"); div.className = "msg " + who;
+  if (text) div.append(document.createTextNode(text));
+  $("chatlog").append(div); $("chatlog").scrollTop = $("chatlog").scrollHeight; return div;
+}
+
+async function send() {
+  const text = $("say").value.trim();
+  if (!text && !picture) return;
+  const mine = bubble("you", text);
+  if (picture) { const img = document.createElement("img"); img.src = picture; mine.append(img); }
+  const sent = picture; picture = null; $("attached").textContent = ""; $("say").value = "";
+  const wait = bubble("kit", "…"); $("sendbtn").disabled = true;
+  try {
+    const r = await api("POST", "/api/test", { settings: collect(), text, picture: sent });
+    wait.textContent = r.text || (r.image || r.video ? "" : "(no reply: that message wasn't for the bot)");
+    if (r.image) { const img = document.createElement("img"); img.src = r.image; wait.append(img); }
+    if (r.video) { const v = document.createElement("video"); v.src = r.video; v.controls = true; wait.append(v); }
+    const c = document.createElement("span"); c.className = "cost";
+    c.textContent = `$${(+r.cost).toFixed(4)}` + (r.detail ? ` · ${r.detail}` : "");
+    wait.append(c); $("spent").textContent = spentText(r.spent_today);
+  } catch (e) { wait.textContent = "Error: " + e.message; }
+  $("sendbtn").disabled = false; $("chatlog").scrollTop = $("chatlog").scrollHeight;
+}
+
+async function pollLog() {
+  try {
+    const r = await api("GET", "/api/bot/log?after=" + logAfter);
+    if (r.lines.length) {
+      const pre = $("log"); const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+      r.lines.forEach((l) => { pre.append(document.createTextNode(l.text + "\n")); logAfter = l.n; });
+      if (atEnd) pre.scrollTop = pre.scrollHeight;
+    }
+    if (state && state.bot.running !== r.running) { state.bot.running = r.running; renderStatus(); }
+  } catch (e) { /* the dashboard may be restarting */ }
+}
+
+async function toggleRun() {
+  $("runbtn").disabled = true;
+  try {
+    if (dirty && !state.bot.running) toast("Starting with your saved settings; unsaved changes aren't used until you save.");
+    state.bot = await api("POST", state.bot.running ? "/api/bot/stop" : "/api/bot/start");
+    renderStatus(); pollLog();
+  } catch (e) { toast(e.message, true); }
+  $("runbtn").disabled = false;
+}
+
+async function saveKeys(extra) {
+  const values = {};
+  document.querySelectorAll("[data-secret]").forEach((el) => { if (el.value.trim()) values[el.dataset.secret] = el.value; });
+  const body = { values, ...(extra || {}) };
+  state = await api("POST", "/api/secrets", body);
+  renderKeys(); return state.saved || [];
+}
+
+async function ship() {
+  $("shipbtn").disabled = true; $("ship-note").className = "note"; $("ship-note").textContent = "Sending…";
+  try {
+    await saveKeys({ render_service: $("service").value.trim() });
+    if (dirty) await save();
+    const r = await api("POST", "/api/host/render", { service: $("service").value.trim() });
+    $("ship-note").textContent = `Sent ${r.sent.length} settings. Deploying…`;
+    clearInterval(shipTimer);
+    shipTimer = setInterval(async () => {
+      try {
+        const s = await api("GET", "/api/host/render/status");
+        if (s.status === "live") { $("ship-note").className = "note good"; $("ship-note").textContent = "Live on Render."; clearInterval(shipTimer); $("shipbtn").disabled = false; }
+        else if (/failed|canceled|deactivated/.test(s.status)) { $("ship-note").className = "note bad"; $("ship-note").textContent = `Deploy ${s.status}. See the logs in Render.`; clearInterval(shipTimer); $("shipbtn").disabled = false; }
+        else $("ship-note").textContent = `Deploying (${s.status.replace(/_/g, " ")})…`;
+      } catch (e) { $("ship-note").textContent = e.message; }
+    }, 5000);
+  } catch (e) { $("ship-note").className = "note bad"; $("ship-note").textContent = e.message; $("shipbtn").disabled = false; }
+}
+
+async function hostEnv() {
+  if (dirty) await save();
+  return api("POST", "/api/host/env");
+}
+
+document.addEventListener("input", (e) => { if (e.target.closest("main .col:first-child") && !e.target.dataset.secret) markDirty(); });
+document.addEventListener("change", (e) => { if (e.target.closest("main .col:first-child") && !e.target.dataset.secret) markDirty(); });
+$("savebtn").onclick = save;
+$("runbtn").onclick = toggleRun;
+$("sendbtn").onclick = send;
+$("say").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+$("attachbtn").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const f = $("file").files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => { picture = reader.result; $("attached").textContent = "Picture attached: " + f.name; };
+  reader.readAsDataURL(f); $("file").value = "";
+};
+$("forgetbtn").onclick = async () => { await api("POST", "/api/test/forget"); $("chatlog").replaceChildren(); };
+$("keysbtn").onclick = async () => {
+  try { const saved = await saveKeys(); $("keys-note").textContent = saved.length ? `Saved ${saved.length}.` : "Nothing new to save."; }
+  catch (e) { toast(e.message, true); }
+};
+$("modelsbtn").onclick = async () => {
+  $("models-note").textContent = "Loading…";
+  try {
+    const m = await api("GET", "/api/models");
+    [["chat", "l-chat"], ["image", "l-image"], ["video", "l-video"]].forEach(([k, id]) =>
+      fillSelect($(id), m[k] || []));
+    const n = (m.chat || []).length + (m.image || []).length + (m.video || []).length;
+    $("models-note").textContent = n ? `${n} models. Click a box to pick one.` : "Couldn't load the list. Is the xAI key set?";
+  } catch (e) { $("models-note").textContent = e.message; }
+};
+$("shipbtn").onclick = ship;
+$("copybtn").onclick = async () => {
+  try {
+    const r = await hostEnv(); await navigator.clipboard.writeText(r.block);
+    $("copy-note").textContent = `Copied ${r.names.length} settings: ${r.names.join(", ")}.`;
+  } catch (e) { toast(e.message, true); }
+};
+$("downloadbtn").onclick = async () => {
+  try {
+    const r = await hostEnv();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([r.block], { type: "text/plain" })); a.download = "kit.env";
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) { toast(e.message, true); }
+};
+document.querySelectorAll("#hosttabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#hosttabs button").forEach((x) => x.classList.toggle("active", x === b));
+  ["here", "render", "other"].forEach((p) => { $("pane-" + p).hidden = p !== b.dataset.pane; });
+});
+TONES.forEach(([label, line]) => {
+  const c = document.createElement("button"); c.className = "chip"; c.textContent = "+ " + label;
+  c.onclick = () => {
+    const ta = $("prompt"); if (ta.value.includes(line)) return;
+    ta.value = ta.value.replace(/\s*$/, "") + "\n" + line + "\n"; markDirty();
+  };
+  $("tones").append(c);
+});
+window.addEventListener("hashchange", () => { if (/token=/.test(location.hash)) location.reload(); });
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+load().then(() => { pollLog(); setInterval(pollLog, 2000); });
+</script>
+</body>
+</html>

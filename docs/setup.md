@@ -103,28 +103,23 @@ KITBOT_ALLOWED_CHATS=telegram:-1001234567890,discord:<server id>
 Then one `uv run kitbot` starts every chat app whose tokens are set. To start only some of
 them, run `uv run kitbot run --only telegram,discord`.
 
+## Tune it in the dashboard
+
+Once Kit answers in your chat, `uv run kitbot dashboard` opens a page on this computer for
+everything else: its personality and instructions, how long and how playful its replies are,
+which abilities are on (pictures, editing pictures, seeing pictures, videos, search), the
+models, the allowed chats and the spending cap. Its test chat tries changes before you save
+them. Saving writes `config.yaml` (and `.env` for the settings already there) and restarts Kit
+if the dashboard started it.
+
+Agents: the dashboard is for the person. Tell them the command; settings changes you make
+yourself go in `config.yaml`, following `config.example.yaml`.
+
 ## Keep Kit running
 
-Kit answers only while it runs. Pick one:
-
-- **Leave the terminal open.** Fine for trying Kit out. It stops when the computer sleeps.
-- **Docker on an always-on machine** (a home server, a Raspberry Pi, a small VPS). From the
-  Kit folder:
-
-  ```bash
-  docker build -t kitbot .
-  docker run -d --name kitbot --restart unless-stopped --env-file .env -p 8080:8080 kitbot
-  docker logs -f kitbot
-  ```
-
-  `-p 8080:8080` is only needed for GroupMe. If you made a `config.yaml`, add
-  `-v "$PWD/config.yaml:/app/config.yaml:ro"` to the `docker run` line. To keep memory across
-  restarts, set `features.memory_path: data/kitbot-memory.db` in `config.yaml` and add
-  `-v kitbot-data:/app/data`.
-
-- **Render.** The [GroupMe guide](platforms/groupme.md#10-make-it-permanent-on-render-browser-optional)
-  walks through deploying the Blueprint in `render.yaml`. To run other chat apps on the same
-  service, add their tokens under the service's **Environment** tab.
+Kit answers only while it runs. Leaving the terminal open is fine for trying it out; to keep
+it on around the clock, [docs/hosting.md](hosting.md) covers Render (one command to send each
+change) and any other host that runs Docker.
 
 ## Common problems
 

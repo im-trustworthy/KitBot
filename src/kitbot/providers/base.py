@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ..core.message import Image
+    from ..core.message import Image, Video
 
 
 class ProviderError(Exception):
@@ -44,6 +44,9 @@ class ChatRequest:
     max_output_tokens: int = 300
     web_search: bool = False
     x_search: bool = False
+    top_p: float | None = None
+    # Pictures that go with the last turn.
+    images: tuple[Image, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,12 @@ class ImageResult:
 
 
 @dataclass(frozen=True)
+class VideoResult:
+    video: Video
+    cost_usd: float | None = None
+
+
+@dataclass(frozen=True)
 class Pricing:
     """Prices from config, used when the provider does not report the cost itself."""
 
@@ -70,6 +79,7 @@ class Pricing:
     usd_per_image: float = 0.0
     usd_per_search_call: float = 0.0
     usd_per_refusal: float = 0.0
+    usd_per_video_second: float = 0.0
 
     def chat_cost(self, input_tokens: int, output_tokens: int, search_calls: int = 0) -> float:
         return (
@@ -87,10 +97,19 @@ class Provider(ABC):
 
     name = "provider"
     supports_search = False
+    supports_vision = False
 
     @property
     def supports_images(self) -> bool:
         return bool(self.image_model)
+
+    @property
+    def supports_edits(self) -> bool:
+        return False
+
+    @property
+    def supports_video(self) -> bool:
+        return False
 
     @property
     def cost_blind(self) -> bool:
@@ -102,6 +121,12 @@ class Provider(ABC):
 
     async def image(self, prompt: str) -> ImageResult:
         raise ProviderUnsupported(f"{self.name} has no image model configured")
+
+    async def edit_image(self, prompt: str, image: Image) -> ImageResult:
+        raise ProviderUnsupported(f"{self.name} can't edit pictures")
+
+    async def video(self, prompt: str, image: Image | None = None) -> VideoResult:
+        raise ProviderUnsupported(f"{self.name} can't make videos")
 
     async def aclose(self) -> None:
         return None

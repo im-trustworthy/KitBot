@@ -6,12 +6,19 @@ import asyncio
 import logging
 import re
 
-from telegram import BotCommand, LinkPreviewOptions, MessageEntity, ReplyParameters, Update
+from telegram import (
+    BotCommand,
+    LinkPreviewOptions,
+    Message,
+    MessageEntity,
+    ReplyParameters,
+    Update,
+)
 from telegram.constants import ChatAction, ChatType
 from telegram.error import TelegramError
 from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
-from ..core.message import IncomingMessage, Reply
+from ..core.message import MAX_PICTURE_BYTES, PICTURE_TYPES, Image, IncomingMessage, Picture, Reply
 from .base import Adapter
 
 log = logging.getLogger("kitbot.telegram")
@@ -19,6 +26,7 @@ log = logging.getLogger("kitbot.telegram")
 COMMANDS = [
     BotCommand("ask", "Ask a question"),
     BotCommand("image", "Make an image"),
+    BotCommand("video", "Make a short video"),
     BotCommand("forget", "Forget this chat's conversation"),
     BotCommand("help", "How to talk to me"),
 ]
@@ -28,6 +36,30 @@ CAPTION_LIMIT = 1024
 
 # New messages only: an edit to "kit ..." must not get a second, billed answer.
 NEW_MESSAGES = (filters.TEXT | filters.CAPTION) & filters.UpdateType.MESSAGE
+
+
+def pictures_in(message: Message, bot) -> tuple[Picture, ...]:
+    """The photo (or image file) sent with the message, or with the message it replies to."""
+    pictures = []
+    for source in (message, message.reply_to_message):
+        if source is None:
+            continue
+        file_id, size, mime = None, 0, "image/jpeg"
+        if source.photo:
+            largest = source.photo[-1]
+            file_id, size = largest.file_id, largest.file_size or 0
+        elif source.document and source.document.mime_type in PICTURE_TYPES:
+            doc = source.document
+            file_id, size, mime = doc.file_id, doc.file_size or 0, doc.mime_type
+        if not file_id or size > MAX_PICTURE_BYTES:
+            continue
+
+        async def fetch(file_id=file_id, mime=mime) -> Image:
+            file = await bot.get_file(file_id)
+            return Image(data=bytes(await file.download_as_bytearray()), mime_type=mime)
+
+        pictures.append(Picture(fetch))
+    return tuple(pictures)
 
 
 class TelegramAdapter(Adapter):
@@ -98,6 +130,7 @@ class TelegramAdapter(Adapter):
             addressed=addressed,
             is_direct=message.chat.type == ChatType.PRIVATE,
             message_id=str(message.message_id),
+            pictures=pictures_in(message, bot),
         )
 
         async def typing() -> None:
@@ -115,6 +148,17 @@ class TelegramAdapter(Adapter):
             )
         no_preview = LinkPreviewOptions(is_disabled=True)
         try:
+            if reply.video and (reply.video.data or reply.video.url):
+                caption = reply.text if len(reply.text) <= CAPTION_LIMIT else None
+                await bot.send_video(
+                    chat_id,
+                    video=reply.video.data or reply.video.url,
+                    caption=caption or None,
+                    reply_parameters=reply_params,
+                    supports_streaming=True,
+                )
+                if caption is not None or not reply.text:
+                    return
             if reply.image and (reply.image.data or reply.image.url):
                 caption = reply.text if len(reply.text) <= CAPTION_LIMIT else None
                 await bot.send_photo(

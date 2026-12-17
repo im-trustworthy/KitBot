@@ -8,11 +8,12 @@ import re
 import time
 from collections import OrderedDict
 
+import httpx
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_bolt.async_app import AsyncApp
 from slack_sdk.errors import SlackApiError
 
-from ..core.message import IncomingMessage, Reply
+from ..core.message import MAX_PICTURE_BYTES, PICTURE_TYPES, Image, IncomingMessage, Picture, Reply
 from .base import Adapter
 
 log = logging.getLogger("kitbot.slack")
@@ -27,6 +28,7 @@ class SlackAdapter(Adapter):
     def __init__(self, handler, settings=None, bot_token: str = "", app_token: str = ""):
         super().__init__(handler, settings)
         self.app_token = app_token
+        self.bot_token = bot_token
         self.app = AsyncApp(token=bot_token)
         self.bot_user_id: str | None = None
         self._seen: OrderedDict[str, float] = OrderedDict()
@@ -78,6 +80,7 @@ class SlackAdapter(Adapter):
             is_direct=is_direct,
             scope_ids=(team,) if team else (),
             message_id=ts,
+            pictures=self.pictures_in(event),
         )
         reply = await self.dispatch(msg)
         if reply:
@@ -85,6 +88,17 @@ class SlackAdapter(Adapter):
 
     async def _send(self, client, channel: str, thread_ts: str | None, reply: Reply) -> None:
         try:
+            if reply.video and reply.video.data:
+                await client.files_upload_v2(
+                    channel=channel,
+                    file=reply.video.data,
+                    filename=reply.video.filename,
+                    initial_comment=slack_escape(reply.text) or None,
+                    thread_ts=thread_ts,
+                )
+                return
+            if reply.video and reply.video.url:
+                reply = Reply(f"{reply.text}\n{reply.video.url}".strip(), image=reply.image)
             if reply.image and reply.image.data:
                 await client.files_upload_v2(
                     channel=channel,
@@ -107,6 +121,29 @@ class SlackAdapter(Adapter):
                 )
         except SlackApiError as exc:
             log.warning("slack: send failed: %s", exc.response.get("error"))
+
+    def pictures_in(self, event: dict) -> tuple[Picture, ...]:
+        """Pictures shared with the message. Downloading them needs the files:read scope."""
+        pictures = []
+        for item in event.get("files") or []:
+            url = item.get("url_private_download") or item.get("url_private")
+            mime = item.get("mimetype") or ""
+            if not url or mime not in PICTURE_TYPES or (item.get("size") or 0) > MAX_PICTURE_BYTES:
+                continue
+
+            async def fetch(url=url, mime=mime) -> Image:
+                async with httpx.AsyncClient(timeout=30, follow_redirects=True) as http:
+                    response = await http.get(
+                        url, headers={"Authorization": f"Bearer {self.bot_token}"}
+                    )
+                    response.raise_for_status()
+                if not response.headers.get("content-type", "").startswith("image/"):
+                    # Slack answers with a sign-in page when the files:read scope is missing.
+                    raise PermissionError("add the files:read scope to read pictures")
+                return Image(data=response.content, mime_type=mime)
+
+            pictures.append(Picture(fetch))
+        return tuple(pictures)
 
     async def _name(self, client, user: str) -> str:
         if user in self._names:

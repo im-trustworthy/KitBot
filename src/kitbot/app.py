@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 from . import __version__
 from .adapters import build_adapter
 from .adapters.console import ConsoleAdapter
+from .adapters.health import HealthAdapter
 from .config import CHAT_ID, PLATFORMS, ConfigError, load_config, platform_status
 from .core.bot import Bot, Features
 from .core.limits import Limits
@@ -30,10 +31,14 @@ log = logging.getLogger("kitbot")
 
 MIN_GROUPME_SECRET = 16
 SECRET_NAME = re.compile(r".*(_KEY|_TOKEN|_SECRET|_BOT_ID|_BOTS)$")
+NO_TOKENS = (
+    "No chat platform tokens found in .env. Add TELEGRAM_BOT_TOKEN (see README), "
+    "or run `uv run kitbot console` to try the bot in this terminal."
+)
 
 
 def configured_persona(config: dict):
-    persona = load_persona(config.get("persona"))
+    persona = load_persona(config.get("persona")).tuned(config.get("personality"))
     return persona.renamed(config["name"]) if config.get("name") else persona
 
 
@@ -58,6 +63,9 @@ def build_bot(config: dict) -> Bot:
         images=bool(feats.get("images", True)),
         show_sources=bool(feats.get("show_sources", True)),
         max_sources=int(feats.get("max_sources", 3)),
+        image_edits=bool(feats.get("image_edits", True)),
+        see_images=bool(feats.get("see_images", True)),
+        videos=bool(feats.get("videos", False)),
     )
     modules = [MusicLinks()] if feats.get("music_links") else []
     return Bot(
@@ -79,10 +87,12 @@ async def serve(bot: Bot, adapters: list) -> int:
             loop.add_signal_handler(sig, stop.set)
 
     tasks = {asyncio.create_task(a.run(), name=a.platform): a for a in adapters}
+    # The health check only reports on the chat platforms, so it stops when they do.
+    chats = {t for t, a in tasks.items() if a.platform != "health"} or set(tasks)
     stopper = asyncio.create_task(stop.wait())
     failures = 0
     pending = set(tasks)
-    while pending and not stop.is_set():
+    while pending & chats and not stop.is_set():
         done, _ = await asyncio.wait(pending | {stopper}, return_when=asyncio.FIRST_COMPLETED)
         for task in done - {stopper}:
             pending.discard(task)
@@ -100,7 +110,51 @@ async def serve(bot: Bot, adapters: list) -> int:
     await asyncio.gather(*pending, return_exceptions=True)
     stopper.cancel()
     await bot.aclose()
-    return 1 if failures and failures == len(tasks) else 0
+    return 1 if failures and failures >= len(chats) else 0
+
+
+def cmd_ship(args: argparse.Namespace) -> int:
+    from . import hosting
+
+    if args.env_file:
+        try:
+            env = hosting.host_env(args.config)
+        except ConfigError as exc:
+            print(f"config error: {exc}", file=sys.stderr)
+            return 2
+        path = hosting.write_env_file(args.env_file, env)
+        print(f"Wrote {len(env)} variables to {path}: {', '.join(env)}.")
+        print("It holds your keys: give it only to your host, and don't commit it.")
+        return 0
+    return asyncio.run(hosting.ship_to_render(args.config, args.service, wait=not args.no_wait))
+
+
+def plan_platforms(config: dict, only: str | None = None) -> list[str]:
+    """The chat platforms to start, or a ConfigError that says what's missing."""
+    status = platform_status(config)
+    wanted = [p.strip() for p in (only or "").split(",") if p.strip()]
+    problems = [f"{n}: {s}" for n, s in status.items() if s.startswith("missing")]
+    problems += [f"{n}: not configured" for n in wanted if status.get(n) != "on"]
+    if problems:
+        raise ConfigError("; ".join(problems))
+    names = wanted or [n for n, s in status.items() if s == "on"]
+    if not names:
+        raise ConfigError(NO_TOKENS)
+    secret = os.environ.get("GROUPME_CALLBACK_SECRET", "")
+    if "groupme" in names and len(secret) < MIN_GROUPME_SECRET:
+        raise ConfigError(
+            f"GROUPME_CALLBACK_SECRET must be at least {MIN_GROUPME_SECRET} random characters"
+        )
+    return names
+
+
+def build_adapters(config: dict, bot: Bot, names: list[str]) -> list:
+    """One adapter per platform, plus a health check when a host asks for a web port."""
+    adapters = [build_adapter(n, bot.handle, config["platforms"].get(n) or {}) for n in names]
+    port = os.environ.get("PORT", "").strip()
+    if port and "groupme" not in names:
+        adapters.append(HealthAdapter(port=int(port)))
+    return adapters
 
 
 def describe(exc: BaseException) -> str:
@@ -256,6 +310,21 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     allow.add_argument("chat", help="the chat ID Kit logged, such as telegram:-1001234567890")
     sub.add_parser("personas", help="list the built-in personas")
     sub.add_parser("setup", help="answer a few questions to set the bot up (writes .env)")
+    dash = sub.add_parser("dashboard", help="open a page to tune, test, run and host the bot")
+    dash.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
+    dash.add_argument("--no-browser", action="store_true", help="print the link, don't open it")
+    ship = sub.add_parser(
+        "ship", help="send your settings and keys to your Render service and redeploy it"
+    )
+    ship.add_argument(
+        "--service", help="the Render service's name (default: RENDER_SERVICE or kitbot)"
+    )
+    ship.add_argument("--no-wait", action="store_true", help="don't wait for the deploy to finish")
+    ship.add_argument(
+        "--env-file",
+        metavar="PATH",
+        help="for any other host: write the variables to this file instead of sending them",
+    )
     args = parser.parse_args(argv)
     if args.command is None:
         args.command, args.only = "run", None
@@ -276,6 +345,12 @@ def main(argv: list[str] | None = None) -> int:
         from .setup import run_setup
 
         return run_setup(args.config)
+    if args.command == "dashboard":
+        from .dashboard import run_dashboard
+
+        return run_dashboard(args.config, args.port, open_browser=not args.no_browser)
+    if args.command == "ship":
+        return cmd_ship(args)
     try:
         config = load_config(args.config)
     except ConfigError as exc:
@@ -301,33 +376,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"{hint} Type exit to quit.")
     else:
-        status = platform_status(config)
-        wanted = [p.strip() for p in (args.only or "").split(",") if p.strip()]
-        problems = [f"{n}: {s}" for n, s in status.items() if s.startswith("missing")]
-        problems += [f"{n}: not configured" for n in wanted if status.get(n) != "on"]
-        if problems:
-            print("error: " + "; ".join(problems), file=sys.stderr)
-            return 2
-        names = wanted or [n for n, s in status.items() if s == "on"]
-        if not names:
-            print(
-                "No chat platform tokens found in .env. Add TELEGRAM_BOT_TOKEN (see README), "
-                "or run `uv run kitbot console` to try the bot in this terminal.",
-                file=sys.stderr,
-            )
-            return 2
-        secret = os.environ.get("GROUPME_CALLBACK_SECRET", "")
-        if "groupme" in names and len(secret) < MIN_GROUPME_SECRET:
-            print(
-                f"error: GROUPME_CALLBACK_SECRET must be at least {MIN_GROUPME_SECRET} "
-                "random characters",
-                file=sys.stderr,
-            )
-            return 2
         try:
-            adapters = [
-                build_adapter(n, bot.handle, config["platforms"].get(n) or {}) for n in names
-            ]
+            names = plan_platforms(config, args.only)
+            adapters = build_adapters(config, bot, names)
+        except ConfigError as exc:
+            message = str(exc)
+            if message == NO_TOKENS and os.environ.get("PORT", "").strip() and not args.only:
+                # A new host before its settings arrive: stay up so the first deploy works.
+                log.warning("no chat app tokens yet; waiting for settings (kitbot ship)")
+                names, adapters = [], [HealthAdapter(port=int(os.environ["PORT"]))]
+            else:
+                print(message if message == NO_TOKENS else f"error: {message}", file=sys.stderr)
+                return 2
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
@@ -336,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
         chats = config["limits"].get("allowed_chats") or []
         log.info(
             "starting %s as %s; allowlist: %s",
-            ", ".join(names),
+            ", ".join(names) or "the health check only",
             bot.persona.name,
             ", ".join(chats) if chats else "empty",
         )

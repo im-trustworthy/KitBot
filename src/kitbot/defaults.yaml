@@ -1,19 +1,32 @@
 # Built-in defaults. A config.yaml next to where you run kitbot overrides any of these,
 # and environment variables (see .env.example) override both.
 
-persona: default
+persona: default                 # a built-in persona or a YAML file to start from
 name: null                       # your bot's name, which is also what people call it by;
                                  # empty keeps the persona's name (Kit for the default)
+
+# Changes to the persona above. The dashboard saves here; each one left empty keeps the
+# persona's own value.
+personality:
+  system_prompt: null            # the instructions: who the bot is and how it talks
+  temperature: null              # 0 to 1: lower is steadier, higher is more playful
+  top_p: null                    # 0 to 1: lower sticks to the likeliest words (xAI uses 0.95)
+  max_reply_chars: null          # replies are cut to this length
+  trigger_anywhere: null         # true: answer when its name appears anywhere in a message
 
 provider:
   kind: xai                      # xai or openai_compat
   model: grok-4.3                # check current IDs at https://docs.grok.com
   image_model: grok-imagine-image-2.0
+  video_model: grok-imagine-video-1.5-lite
+  video_seconds: 6               # 1 to 15
+  video_resolution: 480p         # 480p, 720p or 1080p
   api_key_env: XAI_API_KEY
   base_url: null                 # required for openai_compat
   timeout_seconds: 90
   max_tool_turns: 3              # caps how many search rounds one reply may take
-  reasoning_effort: null
+  reasoning_effort: null         # none, low, medium or high, as the model allows; empty uses
+                                 # the model's default
   max_tokens_param: max_tokens   # openai_compat only; some OpenAI models need max_completion_tokens
   send_temperature: true         # openai_compat only; false for models that reject temperature
   # Used only when the provider does not report the cost itself (xAI does). With all of
@@ -21,13 +34,17 @@ provider:
   input_usd_per_mtok: 0
   output_usd_per_mtok: 0
   usd_per_image: 0
+  usd_per_video_second: 0.08     # xAI's dearest video model; lower it to match yours
   usd_per_search_call: 0
   usd_per_refusal: 0.05          # xAI bills this for a request its usage policy blocks
 
 features:
   web_search: true
   x_search: true
-  images: true
+  images: true                   # "kit image a cat in a hat"
+  image_edits: true              # "kit edit make it night", with a picture attached or replied to
+  see_images: true               # reads pictures sent with a question, or replied to
+  videos: false                  # "kit video a cat surfing"; clips cost $0.10 to $0.50 each
   show_sources: true
   max_sources: 3
   memory_turns: 6                # triggered exchanges remembered per chat; 0 turns memory off

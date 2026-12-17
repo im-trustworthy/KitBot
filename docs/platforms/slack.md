@@ -75,6 +75,7 @@ oauth_config:
       - groups:history
       - im:history
       - chat:write
+      - files:read
       - files:write
       - users:read
 settings:
@@ -178,6 +179,7 @@ Set `KITBOT_NAME` in `.env`, such as `KITBOT_NAME=Jarvis`, and restart Kit. It t
 | An error mentioning `apps.connections.open` or `not_allowed_token_type` | The app-level token is wrong or lacks `connections:write`. Redo step 4. |
 | `slack:     off` from `uv run kitbot check` | One of the two tokens is empty, or you're running Kit from a folder without that `.env`. |
 | `kit hello` gets nothing and Kit's log shows nothing | Kit isn't in the channel: send `/invite @Kit`. If you edited the scopes or events, reinstall the app (**Install App**, then **Reinstall**). |
+| Kit says *I couldn't open that picture* | The app was made before Kit could read pictures. Add `files:read` under **OAuth & Permissions**, then reinstall the app. |
 | `slack: send failed: not_in_channel` | Invite Kit to the channel with `/invite @Kit`. |
 | Kit calls everyone "someone" | The app lacks `users:read`. Add it under **OAuth & Permissions** and reinstall. |
 
@@ -190,7 +192,8 @@ Set `KITBOT_NAME` in `.env`, such as `KITBOT_NAME=Jarvis`, and restart Kit. It t
 | `groups:history`, `message.groups` | `kit, ...` in private channels |
 | `im:history`, `message.im` | direct messages to Kit |
 | `chat:write` | replying |
-| `files:write` | posting generated images |
+| `files:read` | reading a picture someone sends with a question for Kit (only then) |
+| `files:write` | posting generated pictures and videos |
 | `users:read` | showing the sender's name to the AI |
 
 With the `message.*` events, Slack sends Kit every message in channels it has joined; Kit acts

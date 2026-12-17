@@ -29,6 +29,7 @@ class OpenAICompatProvider(Provider):
     download_transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)
 
     name = "openai_compat"
+    supports_vision = True
 
     def __post_init__(self) -> None:
         if self.client is None:
@@ -38,8 +39,15 @@ class OpenAICompatProvider(Provider):
             )
 
     async def chat(self, request: ChatRequest) -> ChatResult:
-        messages = [{"role": "system", "content": request.system}]
+        messages: list[dict] = [{"role": "system", "content": request.system}]
         messages += [{"role": t.role, "content": t.text} for t in request.turns]
+        if request.images and request.turns:
+            last = messages[-1]
+            last["content"] = [{"type": "text", "text": last["content"]}] + [
+                {"type": "image_url", "image_url": {"url": image.data_uri()}}
+                for image in request.images
+                if image.data
+            ]
         body = {
             "model": self.model,
             "messages": messages,
@@ -47,6 +55,8 @@ class OpenAICompatProvider(Provider):
         }
         if self.send_temperature:
             body["temperature"] = request.temperature
+            if request.top_p is not None:
+                body["top_p"] = request.top_p
         data = await self._post("/chat/completions", body)
         usage = data.get("usage") or {}
         input_tokens = int(usage.get("prompt_tokens") or 0)

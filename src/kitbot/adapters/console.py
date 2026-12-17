@@ -30,6 +30,7 @@ class ConsoleAdapter(Adapter):
         self.bot_name = bot_name
         self.direct = direct
         self.image_dir = Path(image_dir)
+        self._thought = False
 
     async def run(self) -> None:
         loop = asyncio.get_running_loop()
@@ -61,13 +62,16 @@ class ConsoleAdapter(Adapter):
                 is_direct=self.direct,
                 message_id=str(count),
             )
+            self._thought = False
             reply = await self.dispatch(msg, working=self._thinking)
             if reply:
                 self.show(reply)
             prompt()
 
     async def _thinking(self) -> None:
-        print(f"  ({self.bot_name} is thinking...)", flush=True)
+        if not self._thought:
+            self._thought = True
+            print(f"  ({self.bot_name} is thinking...)", flush=True)
 
     def show(self, reply: Reply) -> None:
         if reply.text:
@@ -81,6 +85,14 @@ class ConsoleAdapter(Adapter):
                 print(f"{self.bot_name}> [image saved to {path}]", flush=True)
             elif reply.image.url:
                 print(f"{self.bot_name}> [image] {reply.image.url}", flush=True)
+        if reply.video:
+            if reply.video.data:
+                self.image_dir.mkdir(parents=True, exist_ok=True)
+                path = self.image_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{reply.video.filename}"
+                path.write_bytes(reply.video.data)
+                print(f"{self.bot_name}> [video saved to {path}]", flush=True)
+            elif reply.video.url:
+                print(f"{self.bot_name}> [video] {reply.video.url}", flush=True)
 
 
 def prompt() -> None:

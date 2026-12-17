@@ -7,7 +7,7 @@ persona works under any name the owner picks.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from importlib import resources
 from pathlib import Path
 
@@ -15,6 +15,8 @@ import yaml
 
 BUILTIN_PREFIX = "builtin:"
 NAME_RE = re.compile(r"[^\W\d_][\w '-]{1,31}")
+# The persona fields that config.yaml's ``personality`` section (and the dashboard) can change.
+TUNABLE = ("system_prompt", "temperature", "top_p", "max_reply_chars", "trigger_anywhere")
 
 
 class PersonaError(ValueError):
@@ -29,6 +31,7 @@ class Persona:
     temperature: float = 0.7
     max_reply_chars: int = 800
     trigger_anywhere: bool = False
+    top_p: float | None = None
 
     @classmethod
     def from_dict(cls, data: dict, source: str = "persona") -> Persona:
@@ -46,6 +49,11 @@ class Persona:
         temperature = float(data.get("temperature", 0.7))
         if not 0.0 <= temperature <= 2.0:
             raise PersonaError(f"{source}: temperature must be between 0 and 2")
+        top_p = data.get("top_p")
+        if top_p is not None:
+            top_p = float(top_p)
+            if not 0.0 < top_p <= 1.0:
+                raise PersonaError(f"{source}: top_p must be above 0 and at most 1")
         max_chars = int(data.get("max_reply_chars", 800))
         if max_chars < 50:
             raise PersonaError(f"{source}: max_reply_chars must be at least 50")
@@ -56,7 +64,19 @@ class Persona:
             temperature=temperature,
             max_reply_chars=max_chars,
             trigger_anywhere=bool(data.get("trigger_anywhere", False)),
+            top_p=top_p,
         )
+
+    def tuned(self, changes: dict | None, source: str = "personality") -> Persona:
+        """This persona with the non-empty values in ``changes`` (config.yaml's
+        ``personality`` section) put in place, checked like any persona file."""
+        changes = {k: v for k, v in (changes or {}).items() if k in TUNABLE and v is not None}
+        if not changes:
+            return self
+        data = asdict(self)
+        data["trigger_words"] = list(self.trigger_words)
+        data.update(changes)
+        return Persona.from_dict(data, source)
 
     @property
     def prompt(self) -> str:

@@ -1,5 +1,6 @@
-# Copy to config.yaml to change any setting. Every key is optional: anything you leave out
-# keeps the default shown here. Secrets (API keys, bot tokens) go in .env, never in this file.
+# Copy to config.yaml to change any setting, or run `uv run kitbot dashboard` and change them
+# there. Every key is optional: anything you leave out keeps the default shown here. Secrets
+# (API keys, bot tokens) go in .env, never in this file.
 
 # A built-in persona (default, examples/trivia-host, examples/roast-master) or a path to your
 # own YAML file. Run `uv run kitbot personas` to list the built-ins.
@@ -9,15 +10,28 @@ persona: default
 # with it. Leave it null to keep the persona's own name (Kit for the default persona).
 name: null
 
+# Tune the persona without copying it. Each setting left null keeps the persona's own value.
+personality:
+  system_prompt: null            # the instructions: who the bot is and how it talks. Write
+                                 # {name} where its name belongs
+  temperature: null              # 0 to 1: lower is steadier, higher is more playful
+  top_p: null                    # 0 to 1: lower sticks to likelier words; xAI defaults to 0.95
+  max_reply_chars: null          # replies are cut to this length (the default persona: 700)
+  trigger_anywhere: null         # true: answer when its name appears anywhere in a message
+
 provider:
   kind: xai                      # xai, or openai_compat for OpenAI, OpenRouter, Ollama, LM Studio...
   model: grok-4.3                # model IDs change often: check https://docs.grok.com
   image_model: grok-imagine-image-2.0   # null turns images off; grok-imagine-image is cheaper
+  video_model: grok-imagine-video-1.5-lite   # used when features.videos is on
+  video_seconds: 6               # 1 to 15; a video is billed per second
+  video_resolution: 480p         # 480p, 720p or 1080p
   api_key_env: XAI_API_KEY       # the .env variable that holds the API key
   base_url: null                 # required for openai_compat, e.g. https://openrouter.ai/api/v1
   timeout_seconds: 90
   max_tool_turns: 3              # xai: caps the search rounds behind one reply
-  reasoning_effort: null         # xai: e.g. low; null leaves the model's default
+  reasoning_effort: null         # xai: none, low, medium, high or xhigh, as the model allows;
+                                 # null leaves the model's default
   max_tokens_param: max_tokens   # openai_compat: some OpenAI models want max_completion_tokens
   send_temperature: true         # openai_compat: false for models that reject a temperature
   # Prices used for the daily spend cap when the provider does not report the cost itself.
@@ -28,11 +42,15 @@ provider:
   usd_per_image: 0
   usd_per_search_call: 0
   usd_per_refusal: 0.05          # xAI bills this for a request its usage policy blocks
+  usd_per_video_second: 0.08     # used if a video's cost isn't reported
 
 features:
   web_search: true               # let the model search the web (xai)
   x_search: true                 # let the model search posts on X (xai)
-  images: true                   # "kit image ..." makes a picture
+  images: true                   # "kit image ..." or "kit, draw me ..." makes a picture
+  image_edits: true              # "kit edit ..." with a picture attached or replied to changes it
+  see_images: true               # the model sees pictures sent with a question
+  videos: false                  # "kit video ..." makes a short clip; $0.10 to $0.50 each
   show_sources: true             # add the top source links under searched answers
   max_sources: 3
   memory_turns: 6                # triggered exchanges remembered per chat; 0 turns memory off

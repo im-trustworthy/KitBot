@@ -9,15 +9,16 @@
   in a short YAML file.
 - **One bot, four chat apps.** One running copy serves Telegram, Discord, Slack and GroupMe at
   the same time. Setup is pasting your keys into one file and running one command.
-- **More than chat.** It looks things up on the web and on X for current answers, makes images
-  on request (`kit image a lighthouse at dawn`), and remembers the last few exchanges so
-  follow-up questions work.
+- **More than chat.** It looks things up on the web and on X for current answers, makes
+  pictures on request (`kit, draw a lighthouse at dawn`), sees and edits pictures you send it,
+  makes short videos if you switch them on, and remembers the last few exchanges so follow-up
+  questions work.
 - **Private and cheap by design.** Only messages that call Kit are sent to the AI; everything
   else is ignored and nothing is logged. It works only in chats you approve, with a per-person
   rate limit and a daily spending cap (default $2).
-- **Your keys, your rules.** It runs on your computer or a small server with your own xAI key,
-  or another AI provider. Swap in a new personality, and turn features on or off, such as
-  replying to shared song links with a page listing the song on every music service.
+- **Your keys, your rules.** It runs on your computer or any host with your own xAI key, or
+  another AI provider. A dashboard on your computer sets its personality, abilities and limits,
+  tries changes in a test chat, and sends them to your host with one button.
 
 ```
 Sam:  kit, settle this: is a hot dog a sandwich?
@@ -121,6 +122,30 @@ Now people say `jarvis, what's up?`. Restart the bot after changing it. The name
 the bot's profile is set in each chat app (BotFather, the Discord or Slack app settings, the
 GroupMe bot), so rename it there too.
 
+### The dashboard
+
+```bash
+uv run kitbot dashboard
+```
+
+This opens a page in your browser, served from your own computer, where you set everything
+about your bot:
+
+- **Personality:** its name, its instructions, quick additions such as *shorter replies* or
+  *gets sarcasm*, reply length, creativity (temperature), word choice (top P) and how hard it
+  thinks.
+- **Abilities:** switches for making, editing and seeing pictures, short videos, web and X
+  search, and music links.
+- **Models, chats and limits:** which xAI models to use, which chats it may answer in, and the
+  daily spending cap.
+- **Keys:** paste a key or token to save it to `.env`. Keys are never shown on the page.
+- **Test chat:** talk to your bot with the settings on the page before you save them, pictures
+  included, with the cost of each reply.
+- **Run it:** start and stop Kit with its log beside it, or send your settings to a host (see
+  [Hosting](#hosting)).
+
+Only your computer can open the dashboard, and only with the link it prints.
+
 ## Talking to Kit
 
 These examples use the default name; use yours if you set `KITBOT_NAME`.
@@ -130,12 +155,17 @@ These examples use the default name; use yours if you set `KITBOT_NAME`.
 | `kit, <question>` or `hey kit <question>` | Answers |
 | `<question>, kit?` | Answers |
 | `@kit <question>` or a reply to Kit | Answers |
-| `kit image <description>` (also `draw ...`, `picture of ...`) | Makes an image |
+| `kit image <description>`, or in plain words: `kit, can you draw me a cat in a hat?` | Makes a picture |
+| `kit edit <change>` with a picture attached, or as a reply to one | Changes the picture |
+| `kit, what's in this?` with a picture attached, or as a reply to one | Looks at the picture |
+| `kit video <description>`, or `kit, make a video of ...` (with a picture: animates it) | Makes a short video, if switched on |
 | `kit forget` | Forgets this chat's conversation |
 | `kit help` | Shows these commands |
-| `/ask`, `/image`, `/forget`, `/help` | The same, as slash commands (not on Slack) |
+| `/ask`, `/image`, `/edit`, `/video`, `/forget`, `/help` | The same, as slash commands (not on Slack) |
 
-A plain mention of the word mid-sentence, as in "I bought a drum kit", doesn't trigger it.
+Replying to a picture works on Telegram and Discord; on Slack and GroupMe, attach the picture
+to the message that asks. A plain mention of the word mid-sentence, as in "I bought a drum
+kit", doesn't trigger it.
 Set `trigger_anywhere: true` in a persona if you want it to.
 
 ## Privacy and cost guardrails
@@ -173,11 +203,18 @@ Please don't write personas that impersonate real people.
 
 ## Configuration
 
-Everything works with only `.env`. To change more, copy
-[config.example.yaml](config.example.yaml) to `config.yaml`; every key is optional and
+Everything works with only `.env`. To change more, use the [dashboard](#the-dashboard), or
+copy [config.example.yaml](config.example.yaml) to `config.yaml`; every key is optional and
 documented there. The main settings:
 
-- **Model.** `provider.model` and `provider.image_model`. Model IDs change often, so check
+- **Personality.** The `personality` section changes the persona's instructions
+  (`system_prompt`), `temperature`, `top_p`, reply length (`max_reply_chars`) and whether its
+  name counts anywhere in a message, without copying the persona file.
+- **Abilities.** `features.images`, `features.image_edits`, `features.see_images` and
+  `features.videos` (off by default). `provider.video_seconds` and `provider.video_resolution`
+  set the clips' length and quality.
+- **Model.** `provider.model`, `provider.image_model` and `provider.video_model`, and
+  `provider.reasoning_effort` for how hard the model thinks. Model IDs change often, so check
   [xAI's docs](https://docs.grok.com/developers/models) for current ones.
 - **Other providers.** Set `provider.kind: openai_compat` and `provider.base_url` to use OpenAI,
   OpenRouter, or a local model served by Ollama or LM Studio. Set `provider.api_key_env` to the
@@ -201,17 +238,28 @@ adds those costs up against the daily cap, including requests xAI bills but does
 
 As a guide, with the default model at December 2026 prices: a short answer that doesn't search
 costs about $0.001, and an answer that searches the web costs $0.02 to $0.04, because the search
-results add thousands of tokens to the question. Images cost a few cents each. So the default
-$2 cap covers roughly 50 to 100 searched answers a day. To spend less, turn off
+results add thousands of tokens to the question. Pictures cost a few cents each, and an edit
+about twice that. A video costs $0.02 to $0.08 per second, depending on the model: about $0.10
+to $0.50 for a six-second clip. So the default $2 cap covers roughly 50 to 100 searched answers
+a day, and Kit won't start a video that the rest of the day's budget can't cover. To spend less, turn off
 `features.web_search` and `features.x_search`. See
 [xAI's pricing](https://docs.grok.com/developers/pricing) for current rates. The spend total
 lives in memory, so it restarts at zero if Kit restarts.
 
 ## Hosting
 
-Kit answers only while it runs. Telegram, Discord and Slack need only a machine that stays on,
-such as a home server, a Raspberry Pi or a small VPS; GroupMe also needs a public HTTPS
-address. [Keep Kit running](docs/setup.md#keep-kit-running) covers Docker and Render.
+Kit answers only while it runs: on your computer while it's on, or on a host around the
+clock. On a host, Kit takes all its settings from environment variables, so it runs anywhere
+that runs Docker. Getting your settings there is one step:
+
+- **Render:** create the service once from the Blueprint in `render.yaml`, then
+  `uv run kitbot ship` (or **Send to Render** in the dashboard) sends your settings and keys
+  and restarts it. Do it again after each change.
+- **Anywhere else:** `uv run kitbot ship --env-file kit.env` (or **Copy settings for your
+  host**) gives you the variables to paste into the host.
+
+[docs/hosting.md](docs/hosting.md) walks through both. Telegram, Discord and Slack need only a
+machine that stays on; GroupMe also needs a public HTTPS address.
 
 ## Development
 

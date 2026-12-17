@@ -15,7 +15,8 @@ ALWAYS_ALLOWED_PLATFORMS = {"console"}
 # the most expensive of the recent calls of its kind. A reservation only lasts while its call
 # is running, so a high first guess costs little; a low one would let a burst of requests
 # overshoot the cap.
-FIRST_ESTIMATE_USD = {"chat": 0.05, "image": 0.10}
+FIRST_ESTIMATE_USD = {"chat": 0.05, "image": 0.10, "edit": 0.15, "video": 1.25}
+MUST_FIT = {"video"}
 RECENT_CALLS = 20
 EPSILON = 1e-9
 
@@ -77,6 +78,11 @@ class Limits:
         if not self.budget_left():
             return None
         amount = self.estimate(kind)
+        # A video costs enough that it has to fit in what's left today, not just start before
+        # the cap is reached.
+        left = self.daily_spend_usd - self._spent - self._reserved
+        if kind in MUST_FIT and self.daily_spend_usd > 0 and amount > left + EPSILON:
+            return None
         self._reserved += amount
         return amount
 

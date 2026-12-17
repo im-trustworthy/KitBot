@@ -7,7 +7,7 @@ import pytest
 from kitbot.core.bot import Bot, Features
 from kitbot.core.limits import Limits
 from kitbot.core.memory import Memory
-from kitbot.core.message import Image, IncomingMessage
+from kitbot.core.message import Image, IncomingMessage, Picture, Video
 from kitbot.core.persona import load_persona
 from kitbot.providers.base import (
     ChatRequest,
@@ -16,6 +16,7 @@ from kitbot.providers.base import (
     Provider,
     ProviderError,
     ProviderRefusal,
+    VideoResult,
 )
 
 
@@ -31,9 +32,21 @@ class FakeProvider(Provider):
     sources: tuple[str, ...] = ()
     requests: list[ChatRequest] = field(default_factory=list)
     image_prompts: list[str] = field(default_factory=list)
+    edits: list[tuple[str, Image]] = field(default_factory=list)
+    videos: list[tuple[str, Image | None]] = field(default_factory=list)
+    video_model: str | None = "fake-video"
 
     name = "fake"
     supports_search = True
+    supports_vision = True
+
+    @property
+    def supports_edits(self) -> bool:
+        return bool(self.image_model)
+
+    @property
+    def supports_video(self) -> bool:
+        return bool(self.video_model)
 
     async def chat(self, request: ChatRequest) -> ChatResult:
         self.requests.append(request)
@@ -49,6 +62,33 @@ class FakeProvider(Provider):
         if self.fail_with:
             raise self.fail_with
         return ImageResult(Image(data=b"\x89PNG fake", mime_type="image/png"), cost_usd=0.04)
+
+    async def edit_image(self, prompt: str, image: Image) -> ImageResult:
+        self.edits.append((prompt, image))
+        if self.fail_with:
+            raise self.fail_with
+        return ImageResult(Image(data=b"\x89PNG edited", mime_type="image/png"), cost_usd=0.08)
+
+    async def video(self, prompt: str, image: Image | None = None) -> VideoResult:
+        self.videos.append((prompt, image))
+        if self.fail_with:
+            raise self.fail_with
+        return VideoResult(Video(data=b"fake mp4"), cost_usd=0.48)
+
+
+def picture(data: bytes = b"\xff\xd8 jpeg", fail: bool = False) -> Picture:
+    """A picture someone sent; records each download in ``picture.fetched``."""
+    fetched: list[int] = []
+
+    async def fetch() -> Image:
+        fetched.append(1)
+        if fail:
+            raise OSError("download failed")
+        return Image(data=data, mime_type="image/jpeg")
+
+    made = Picture(fetch)
+    object.__setattr__(made, "fetched", fetched)
+    return made
 
 
 def message(text: str, **kwargs) -> IncomingMessage:

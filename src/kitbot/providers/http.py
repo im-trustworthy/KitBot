@@ -6,7 +6,7 @@ import base64
 
 import httpx
 
-from ..core.message import Image
+from ..core.message import Image, Video
 from .base import ProviderError, ProviderRefusal, looks_like_refusal, summarize_http_error
 
 
@@ -55,3 +55,26 @@ async def image_from_response(
         return Image(url=url, mime_type=mime)
     content_type = download.headers.get("content-type", mime).split(";")[0]
     return Image(data=download.content, url=url, mime_type=content_type)
+
+
+async def download(
+    url: str, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 60
+) -> tuple[bytes, str]:
+    """Fetch a file the provider made, with a fresh client that never sends the API key."""
+    async with httpx.AsyncClient(
+        timeout=timeout, follow_redirects=True, transport=transport
+    ) as plain:
+        response = await plain.get(url)
+        response.raise_for_status()
+    return response.content, response.headers.get("content-type", "").split(";")[0]
+
+
+async def video_from_url(url: str, transport: httpx.AsyncBaseTransport | None = None) -> Video:
+    """Download a finished video so adapters can upload it; fall back to the link."""
+    if not str(url).startswith("https://"):
+        return Video(url=url)
+    try:
+        data, content_type = await download(url, transport, timeout=120)
+    except httpx.HTTPError:
+        return Video(url=url)
+    return Video(data=data, url=url, mime_type=content_type or "video/mp4")

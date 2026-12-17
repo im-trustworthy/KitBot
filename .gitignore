@@ -1,6 +1,8 @@
 # Secrets and local settings
 .env
+*.env
 config.yaml
+config.yaml.saving
 
 # Python
 __pycache__/
