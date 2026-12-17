@@ -20,3 +20,4 @@ kitbot-images/
 
 # OS
 .DS_Store
+.kitbot/

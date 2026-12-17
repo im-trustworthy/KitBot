@@ -110,6 +110,7 @@ src/kitbot/
   hosting.py           KITBOT_SETTINGS and the host's variables; `kitbot ship` to Render
   mcp_server.py        `kitbot mcp`: tools for AI apps, sharing the dashboard's store and runner
   envfile.py           reads and edits .env (used by `kitbot allow` and the wizard)
+  running.py           per-chat-app locks in .kitbot/: no second copy, and status sees a running Kit
   setup.py             `kitbot setup`: the wizard, key checks, and switching chats on
   defaults.yaml        built-in settings, including the default model IDs
   core/

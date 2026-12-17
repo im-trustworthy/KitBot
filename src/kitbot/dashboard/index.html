@@ -422,9 +422,16 @@ function renderKeys() {
 
 function renderStatus() {
   const run = state.bot.running;
-  $("status").className = "pill" + (run ? " on" : "");
-  $("status-text").textContent = run ? "Running" : "Stopped";
+  const outside = run ? [] : (state.bot.outside || []);
+  const since = outside.map((c) => c.since).filter(Boolean).sort()[0];
+  $("status").className = "pill" + (run || outside.length ? " on" : "");
+  $("status-text").textContent = run ? "Running"
+    : outside.length ? "Running elsewhere" + (since ? ` since ${since}` : "") : "Stopped";
   $("runbtn").textContent = run ? "Stop Kit" : "Start Kit";
+  $("runbtn").disabled = !!outside.length;
+  $("runbtn").title = outside.length
+    ? `Kit is already running outside the dashboard (${outside.map((c) => c.chat_app).join(", ")}). Stop it there (Ctrl+C in its terminal) to run it from here.`
+    : "";
 }
 
 function spentText(v) { return v ? `Test chat today: $${(+v).toFixed(4)}` : ""; }
@@ -475,7 +482,9 @@ async function pollLog() {
       r.lines.forEach((l) => { pre.append(document.createTextNode(l.text + "\n")); logAfter = l.n; });
       if (atEnd) pre.scrollTop = pre.scrollHeight;
     }
-    if (state && state.bot.running !== r.running) { state.bot.running = r.running; renderStatus(); }
+    if (state && (state.bot.running !== r.running || JSON.stringify(state.bot.outside) !== JSON.stringify(r.outside))) {
+      state.bot.running = r.running; state.bot.outside = r.outside; renderStatus();
+    }
   } catch (e) { /* the dashboard may be restarting */ }
 }
 
@@ -485,8 +494,7 @@ async function toggleRun() {
     if (dirty && !state.bot.running) toast("Starting with your saved settings; unsaved changes aren't used until you save.");
     state.bot = await api("POST", state.bot.running ? "/api/bot/stop" : "/api/bot/start");
     renderStatus(); pollLog();
-  } catch (e) { toast(e.message, true); }
-  $("runbtn").disabled = false;
+  } catch (e) { toast(e.message, true); $("runbtn").disabled = false; }
 }
 
 async function saveKeys(extra) {

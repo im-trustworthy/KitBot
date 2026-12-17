@@ -261,7 +261,7 @@ async def test_the_bot_starts_and_its_log_is_read(home, monkeypatch):  # noqa: F
             await asyncio.sleep(0.1)
         log = "\n".join((await call(client, "bot_log"))["log"])
         assert "No chat platform tokens" in log
-        assert (await call(client, "stop_bot"))["running"] is False
+        assert (await call(client, "stop_bot"))["bot_running"] is False
 
 
 async def test_open_dashboard_serves_the_same_settings(home, monkeypatch):  # noqa: F811

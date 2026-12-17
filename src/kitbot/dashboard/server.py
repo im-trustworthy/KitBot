@@ -27,7 +27,7 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .. import hosting
+from .. import hosting, running
 from ..app import configured_persona
 from ..config import (
     PLATFORM_SECRETS,
@@ -237,6 +237,31 @@ class Dashboard:
         config = load_config(self.store.explicit)
         return [*hosting.secret_names(config), hosting.RENDER_KEY_ENV]
 
+    def outside(self) -> list[running.Copy]:
+        """Chat apps that a Kit started elsewhere (a terminal, another dashboard) is answering
+        on from this folder."""
+        ours = self.runner.proc.pid if self.runner.running and self.runner.proc else None
+        return [c for c in running.running() if c.pid != ours]
+
+    def bot_state(self) -> dict:
+        return {
+            "running": self.runner.running,
+            "started_at": self.runner.started_at,
+            "exit_code": self.runner.exit_code,
+            "outside": [c.as_dict() for c in self.outside()],
+        }
+
+    def outside_error(self) -> ConfigError | None:
+        outside = self.outside()
+        if not outside or self.runner.running:
+            return None
+        return ConfigError(
+            "Kit is already running outside the dashboard on "
+            + ", ".join(c.describe() for c in outside)
+            + ". Stop that copy first (Ctrl+C in its terminal), or every message gets two "
+            "answers."
+        )
+
     def state(self) -> dict:
         config = load_config(self.store.explicit)
         settings = self.store.current()
@@ -251,11 +276,7 @@ class Dashboard:
             "secrets": {n: bool(os.environ.get(n, "").strip()) for n in self.secret_names()},
             "platforms": platform_status(config),
             "platform_secrets": {p: list(names) for p, names in PLATFORM_SECRETS.items()},
-            "bot": {
-                "running": self.runner.running,
-                "started_at": self.runner.started_at,
-                "exit_code": self.runner.exit_code,
-            },
+            "bot": self.bot_state(),
             "render_service": hosting.service_name(),
             "config_path": str(self.store.config_path),
             "test_spent_today": round(self.chat.limits.spent_today, 5),
@@ -370,17 +391,25 @@ def create_app(dash: Dashboard) -> FastAPI:
 
     @app.post("/api/bot/start")
     async def start():
+        problem = dash.outside_error()
+        if problem:
+            raise problem
         await dash.runner.start()
-        return dash.state()["bot"]
+        return dash.bot_state()
 
     @app.post("/api/bot/stop")
     async def stop():
         await dash.runner.stop()
-        return dash.state()["bot"]
+        return dash.bot_state()
 
     @app.get("/api/bot/log")
     async def bot_log(after: int = 0):
-        return {"lines": dash.runner.since(after), "running": dash.runner.running}
+        bot = dash.bot_state()
+        return {
+            "lines": dash.runner.since(after),
+            "running": bot["running"],
+            "outside": bot["outside"],
+        }
 
     @app.post("/api/host/env")
     async def host_env():

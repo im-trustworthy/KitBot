@@ -25,7 +25,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
-from . import hosting
+from . import hosting, running
 from .app import config_warnings, quiet_libraries
 from .config import (
     REASONING_EFFORTS,
@@ -110,14 +110,30 @@ class KitControl:
         restarted = self.dash.runner.running
         if restarted:
             await self.dash.runner.restart()
-        return {"saved_to": saved, "bot_restarted": restarted, "settings": self.store.current()}
+        return {
+            "saved_to": saved,
+            "bot_restarted": restarted,
+            **self.outside_note(),
+            "settings": self.store.current(),
+        }
+
+    def outside_note(self) -> dict:
+        """A copy started outside these tools keeps its old settings until it restarts."""
+        outside = self.dash.outside()
+        if not outside:
+            return {}
+        return {
+            "needs_restart": "Kit is running outside these tools on "
+            + ", ".join(c.describe() for c in outside)
+            + ", and uses these changes only after a restart. Ask the person to restart it, "
+            "or, if they want, stop_bot with include_outside=true and then start_bot."
+        }
 
     def status(self) -> dict:
         config = self.config()
         persona = load_persona(config.get("persona"))
         settings = self.store.current()
         feats = config["features"]
-        runner = self.dash.runner
         return {
             "name": settings["name"],
             "trigger_word": settings["name"].split()[0].lower(),
@@ -142,10 +158,7 @@ class KitControl:
                     "music_links",
                 )
             },
-            "bot_running": runner.running,
-            "bot_started": time.strftime("%H:%M:%S", time.localtime(runner.started_at))
-            if runner.running and runner.started_at
-            else None,
+            **self.bot_status(),
             "chat_apps": platform_status(config),
             "keys_set": {n: bool(os.environ.get(n, "").strip()) for n in self.dash.secret_names()},
             "allowed_chats": config["limits"].get("allowed_chats") or [],
@@ -156,6 +169,21 @@ class KitControl:
             "settings_file": str(self.store.config_path),
             "render_service": hosting.service_name(),
         }
+
+    def bot_status(self) -> dict:
+        runner = self.dash.runner
+        if runner.running:
+            since = runner.started_at and time.strftime("%H:%M", time.localtime(runner.started_at))
+            return {"bot_running": True, "bot_started_by": "these tools", "bot_since": since}
+        outside = self.dash.outside()
+        if outside:
+            return {
+                "bot_running": True,
+                "bot_started_by": "outside these tools: a terminal or another dashboard",
+                "bot_since": min((c.since for c in outside if c.since), default=None),
+                "running_outside": [c.as_dict() for c in outside],
+            }
+        return {"bot_running": False}
 
     async def open_dashboard(self, open_browser: bool = True) -> str:
         if self.web is None or self.web.done():
@@ -258,7 +286,9 @@ def build_server(config_path: str | None = None, control: KitControl | None = No
     def get_status() -> dict:
         """What Kit is and what it needs: its name, models, abilities, which chat apps and keys
         are set up (never the keys themselves), allowed chats, the spending cap, whether the
-        bot is running, and any setup warnings. Call this first."""
+        bot is running on this computer (started by these tools, a terminal or a dashboard)
+        and since when, and any setup warnings. A copy on a hosting service can't be seen
+        from here. Call this first."""
         with _explained():
             return kit.status()
 
@@ -531,25 +561,49 @@ def build_server(config_path: str | None = None, control: KitControl | None = No
     @mcp.tool()
     async def start_bot() -> dict:
         """Start the bot on this computer, connected to every chat app whose token is set. It
-        runs until stop_bot, or until this AI app closes. If Kit already runs somewhere else
-        with the same tokens (a terminal or a host), stop that copy first, or every message
-        gets two answers. Returns the first lines of its log."""
+        runs until stop_bot, or until this AI app closes. Refused while Kit already runs on
+        this computer outside these tools. A copy on a hosting service can't be seen from
+        here: if one runs, every message gets two answers. Returns the first lines of its
+        log."""
         with _explained():
             if kit.dash.runner.running:
                 return {"already_running": True, "log": _tail(kit, 15)}
+            problem = kit.dash.outside_error()
+            if problem:
+                raise ToolError(
+                    str(problem).replace("the dashboard", "these tools")
+                    + " If the person wants these tools to run it, stop_bot with "
+                    "include_outside=true stops that copy."
+                )
             await kit.dash.runner.start()
             await asyncio.sleep(START_WAIT_SECONDS)
             return {"running": kit.dash.runner.running, "log": _tail(kit, 15)}
 
     @mcp.tool()
-    async def stop_bot() -> dict:
-        """Stop the bot that start_bot (or the dashboard) started."""
+    async def stop_bot(include_outside: bool = False) -> dict:
+        """Stop the bot that start_bot (or the dashboard) started. include_outside also stops
+        a Kit started outside these tools on this computer (as Ctrl+C in its terminal would);
+        only when the person asks."""
         await kit.dash.runner.stop()
-        return {"running": kit.dash.runner.running, "log": _tail(kit, 5)}
+        out: dict[str, Any] = {"log": _tail(kit, 5)}
+        outside = kit.dash.outside()
+        if include_outside and outside:
+            left = await running.stop(outside)
+            out["stopped_outside"] = [c.as_dict() for c in outside if c not in left]
+            if left:
+                out["still_running_outside"] = [c.as_dict() for c in left]
+        return {**kit.bot_status(), **out}
 
     @mcp.tool()
     async def restart_bot() -> dict:
-        """Restart the bot so it reloads its settings and keys."""
+        """Restart the bot that start_bot (or the dashboard) started, so it reloads its
+        settings and keys."""
+        if not kit.dash.runner.running and kit.dash.outside():
+            raise ToolError(
+                "Kit is running outside these tools, so they can't restart it. Ask the person "
+                "to restart it, or, if they want, stop_bot with include_outside=true and then "
+                "start_bot."
+            )
         await kit.dash.runner.restart()
         await asyncio.sleep(START_WAIT_SECONDS)
         return {"running": kit.dash.runner.running, "log": _tail(kit, 15)}
@@ -558,7 +612,10 @@ def build_server(config_path: str | None = None, control: KitControl | None = No
     def bot_log(lines: int = 40) -> dict:
         """The end of the running bot's log: connections, chat IDs it ignored (for
         allow_chat), costs and errors. It never contains what people said."""
-        return {"running": kit.dash.runner.running, "log": _tail(kit, max(1, min(lines, 500)))}
+        out = {**kit.bot_status(), "log": _tail(kit, max(1, min(lines, 500)))}
+        if not kit.dash.runner.running and kit.dash.outside():
+            out["note"] = "Kit was started outside these tools; its log is where it was started."
+        return out
 
     @mcp.tool()
     async def open_dashboard() -> dict:

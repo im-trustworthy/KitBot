@@ -71,7 +71,8 @@ Every change is checked before it's saved, and a running bot restarts with it.
   it there.
 - **Cost.** `ask_bot` costs what a reply in your group chat costs: usually under a cent, more
   for pictures and videos. It counts toward a daily cap of its own, set by your spending cap.
-- **One bot at a time.** `start_bot` runs Kit inside the AI app's session. If Kit is already
-  running in a terminal or on a host, stop that copy first, or every message gets two answers.
-  The bot stops when you quit the app.
+- **One bot at a time.** `start_bot` runs Kit inside the AI app's session, and stops when you
+  quit the app. The tools see a Kit you started in a terminal or the dashboard on this computer:
+  they won't start a second copy, and they stop that one only if you ask. A copy on a hosting
+  service can't be seen from here, so stop it yourself before running Kit on your computer.
 - **Pictures** the bot makes in `ask_bot` are saved in `kitbot-images/` in Kit's folder.

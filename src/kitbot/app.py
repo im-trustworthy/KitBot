@@ -14,7 +14,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from . import __version__
+from . import __version__, running
 from .adapters import build_adapter
 from .adapters.console import ConsoleAdapter
 from .adapters.health import HealthAdapter
@@ -290,6 +290,11 @@ def cmd_check(config: dict) -> int:
         f"limits:    {lim['user_requests']} requests/user/{lim['per_seconds']}s, "
         + (f"${cap:.2f}/day" if cap > 0 else "no daily spending cap")
     )
+    copies = running.running()
+    print(
+        "running:   "
+        + (", ".join(c.describe() for c in copies) if copies else "not from this folder")
+    )
     for warning in config_warnings(config):
         print(f"warning:   {warning}")
     return 0
@@ -404,6 +409,16 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+        claim, taken = running.claim(names)
+        if taken:
+            print(
+                "error: Kit is already answering on "
+                + ", ".join(c.describe() for c in taken)
+                + " from this folder. Stop that copy first (Ctrl+C in its terminal), or every "
+                "message gets two answers.",
+                file=sys.stderr,
+            )
+            return 2
         for warning in config_warnings(config, bot.provider):
             log.warning("%s", warning)
         chats = config["limits"].get("allowed_chats") or []
@@ -417,6 +432,9 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(serve(bot, adapters))
     except KeyboardInterrupt:
         return 0
+    finally:
+        if args.command != "console":
+            claim.release()
 
 
 if __name__ == "__main__":

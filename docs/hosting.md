@@ -10,8 +10,9 @@ at any time:
 | [Any other host](#on-any-other-host) | Depends on the host | Your own server, a Raspberry Pi, or another cloud |
 
 Run only one copy of Kit per bot. Two copies with the same tokens answer every message twice
-(on Telegram, the second copy fails with a "Conflict" error instead). Stop the copy on your
-computer once a hosted one is live.
+(on Telegram, the second copy fails with a "Conflict" error instead). On one computer, Kit
+refuses to start a second copy from the same folder, but it can't see a hosted copy: stop the
+copy on your computer once a hosted one is live.
 
 ## How a hosted Kit gets its settings
 
