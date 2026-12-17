@@ -2,6 +2,10 @@
 
 **Give your group chat its own AI. One bot, any chat app, your persona, your keys.**
 
+![Kit on Discord: asked whether cereal is a soup, it answers; asked for a shark driving a convertible, it sends the picture](docs/images/demo.gif)
+
+*Kit on Discord, renamed Elmo here: it answers to whatever name you give it.*
+
 ## What Kit is
 
 - **An AI member for your group chat.** Kit is a bot you host yourself and add to a group. Say
@@ -19,13 +23,6 @@
 - **Your keys, your rules.** It runs on your computer or any host with your own xAI key, or
   another AI provider. A dashboard on your computer, or your AI app (Claude, Cursor...), sets
   its personality, abilities and limits, tries changes, and sends them to your host.
-
-```
-Sam:  kit, settle this: is a hot dog a sandwich?
-Kit:  Structurally, yes: filling in sliced bread. Spiritually, it's its own thing.
-Alex: kit image a pigeon wearing a tiny crown
-Kit:  [image]
-```
 
 ## Set it up
 
